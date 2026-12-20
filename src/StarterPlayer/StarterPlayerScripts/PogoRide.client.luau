@@ -202,15 +202,18 @@ local function mount(char)
  local takeoffY=0
  local probes={V(.55,0,0),V(-.55,0,0),V(0,0,.55),V(0,0,-.55),
   V(.42,0,.42),V(.42,0,-.42),V(-.42,0,.42),V(-.42,0,-.42)}
- local function support()
+ local function support(v)
   local foot=root.Position.Y-clearance()
-  local hit=below(.19)
+  local hit=below(.15)
   if hit and hit.Normal.Y>.32 and hit.Position.Y<=foot+.65 then return hit.Position.Y end
-  if hum.FloorMaterial~=Enum.Material.Air then return foot end
-  local down=V(0,-1.1,0)
-  local start=V(root.Position.X,foot+.75,root.Position.Z)
+  -- Only recover an edge after the body actually settles. A nearby
+  -- platform must never catch a descending jump above the ground.
+  if math.abs(v)>.55 then return nil end
+  -- FloorMaterial can stay set through the apex of a low hop.
+  -- Require a physical surface within reach of the spring.
+  local start=V(root.Position.X,foot+.45,root.Position.Z)
   for _,offset in probes do
-   local side=workspace:Raycast(start+offset,down,test)
+   local side=workspace:Raycast(start+offset,V(0,-.6,0),test)
    if side and side.Normal.Y>.32 then return foot end
   end
   return nil
@@ -279,8 +282,8 @@ local function mount(char)
   if flight then flight+=dt end
   local v=root.AssemblyLinearVelocity.Y
   local surface=nil
-  if loadTime or (v<3 and (not flight or flight>duration*.45)) then
-   surface=support()
+  if loadTime or (v<3 and (not flight or flight>duration*.5)) then
+   surface=support(v)
   end
   -- Latch one contact. Roblox can briefly report Air while the controller
   -- is settling on a surface. Do not rewind the compression when it does.
@@ -306,10 +309,7 @@ local function mount(char)
      gravity=8*h/(duration*duration)
      takeoffY=root.Position.Y
      hum:ChangeState(Enum.HumanoidStateType.Freefall)
-     -- Set just the vertical speed after the state change. A floor
-     -- impact can consume the pre-contact downward speed in this frame.
-     local velocity=root.AssemblyLinearVelocity
-     root.AssemblyLinearVelocity=V(velocity.X,4*h/duration,velocity.Z)
+     root:ApplyImpulse(Vector3.yAxis*root.AssemblyMass*(4*h/duration-v))
      flight=0
      loadTime=nil
     end
@@ -317,31 +317,24 @@ local function mount(char)
     loadTime=nil
     hum:Move(Vector3.zero,false)
    end
-  else
-   loadTime=nil
-   -- Never drive the body through a ceiling or keep applying lift after
-   -- the planned arc. The solver handles impacts and longer falls.
-   if flight then
-    local t=flight/duration
-    local speed=4*h/duration*(1-2*t)
-    if t>=1 or (t<.45 and v<=0 and flight>.04) then
-     flight=nil
-     launch=nil
-    elseif flight>0 then
-     local errorY=takeoffY+4*h*t*(1-t)-root.Position.Y
-     local target=speed+math.clamp(10*errorY,-3,3)
-     -- Don't add upward speed after a head strike or during descent.
-     if speed<=0 then target=math.min(0,target) end
-     if target>0 and workspace:Raycast(root.Position,V(0,3.1,0),test) then
-      flight=nil
-      launch=nil
-     elseif math.abs(target-v)>.08 then
-      root:ApplyImpulse(Vector3.yAxis*root.AssemblyMass*(target-v))
-     end
+  elseif flight and flight<duration and flight>0 then
+   -- Stop tracking the original arc if a ceiling interrupts ascent.
+   local t=flight/duration
+   local desired=4*h/duration*(1-2*t)
+   if desired>1 and v<-.5 and workspace:Raycast(root.Position,V(0,3.2,0),test) then
+    flight=duration
+   else
+    -- Correct small differences from the humanoid floor solver only on Y.
+    local miss=takeoffY+4*h*t*(1-t)-root.Position.Y
+    local adjust=desired-v+math.clamp(10*miss,-3,3)
+    if math.abs(adjust)>.08 then
+     root:ApplyImpulse(Vector3.yAxis*root.AssemblyMass*adjust)
     end
    end
+  else
+   loadTime=nil
   end
-  lift.Force=if flight then Vector3.yAxis*root.AssemblyMass*(workspace.Gravity-gravity) else Vector3.zero
+  lift.Force=if flight and flight<duration then Vector3.yAxis*root.AssemblyMass*(workspace.Gravity-gravity) else Vector3.zero
  end
  -- Roblox already orbits on Left/Right. Follow that heading once per
  -- frame, including the last camera update before the key was released.
