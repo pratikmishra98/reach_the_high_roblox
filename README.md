@@ -4,7 +4,7 @@ Open [places/jump.rbxl](places/jump.rbxl) in Roblox Studio and press Play to sta
 
 ## Controls
 
-- **Desktop** — Steer with WASD. Move the cursor left or right to turn Avi and the camera together. The farther from centre, the faster the turn. Return to the middle to stop turning. Hold Space or the left mouse button to charge, then release to jump straight ahead. Move the cursor below halfway down the screen for a shorter jump. Press P to pause or resume bouncing and U to spend energy on an upgrade.
+- **Desktop** — Move with WASD. Tap or hold the left and right arrows to turn Avi and the camera in place. Hold Space or the left mouse button to charge, then release to jump straight ahead. Cursor position has no effect on steering or jump distance. Press P to pause or resume bouncing and U to spend energy on an upgrade.
 - **Touch** — Steer with the thumbstick. Hold the **Hold & Aim** button, drag in the direction you want to jump, then lift your finger. Tap with two fingers to upgrade.
 - **Gamepad** — Use the left stick and hold A to charge. Release A to jump. Press Y to upgrade.
 
