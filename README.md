@@ -8,7 +8,7 @@ Open [places/jump.rbxl](places/jump.rbxl) in Roblox Studio and press Play to sta
 - **Touch** — Steer with the thumbstick. Hold the **Hold & Aim** button, drag in the direction you want to jump, then lift your finger. Tap with two fingers to upgrade.
 - **Gamepad** — Use the left stick and hold A to charge. Release A to jump. Press Y to upgrade.
 
-Holding during flight loads the next jump. On landing, Avi stays compressed until you release. A full charge takes 0.72 seconds and adds 4.5 studs of height. On touch, drag farther for more horizontal travel.
+Holding during flight loads the next jump. On landing, Avi stays compressed until you release. A vertical meter fills while you hold and turns gold at full charge (0.72 seconds). On grass this adds 4.5 studs of height. Higher launch surfaces increase charged jump height and airtime, up to another 4.5 studs and about 0.36 seconds at 24.25 studs above the meadow. Ordinary bounces stay the same. On touch, drag farther for more horizontal travel.
 
 ## Source and assets
 

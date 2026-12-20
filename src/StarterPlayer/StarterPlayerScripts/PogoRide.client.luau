@@ -58,6 +58,37 @@ pad.Font=Enum.Font.GothamBold
 pad.TextSize=14
 pad.Text="HOLD\n& AIM"
 pad.Visible=UIS.TouchEnabled
+-- Compact spring gauge beside the rider. Keep its base fixed as it fills.
+local gauge=Instance.new("Frame")
+gauge.Name="SpringCharge"
+gauge.AnchorPoint=Vector2.new(0,.5)
+gauge.Position=UDim2.new(.5,76,.51,0)
+gauge.Size=UDim2.fromOffset(18,112)
+gauge.BackgroundColor3=Color3.fromRGB(16,34,50)
+gauge.BorderSizePixel=0
+gauge.Visible=false
+gauge.Parent=ui
+Instance.new("UICorner",gauge).CornerRadius=UDim.new(0,9)
+local outline=Instance.new("UIStroke",gauge)
+outline.Color=Color3.fromRGB(243,250,255)
+outline.Thickness=1.5
+local fill=Instance.new("Frame")
+fill.Name="Fill"
+fill.AnchorPoint=Vector2.new(.5,1)
+fill.Position=UDim2.new(.5,0,1,-3)
+fill.BorderSizePixel=0
+fill.Parent=gauge
+Instance.new("UICorner",fill).CornerRadius=UDim.new(0,6)
+for i=1,3 do
+ local tickMark=Instance.new("Frame")
+ tickMark.Size=UDim2.fromOffset(12,2)
+ tickMark.Position=UDim2.new(0,3,i/4,-1)
+ tickMark.BackgroundColor3=gauge.BackgroundColor3
+ tickMark.BackgroundTransparency=.35
+ tickMark.BorderSizePixel=0
+ tickMark.ZIndex=2
+ tickMark.Parent=gauge
+end
 pad.Parent=ui
 Instance.new("UICorner",pad).CornerRadius=UDim.new(1,0)
 local rim=Instance.new("UIStroke",pad)
@@ -196,6 +227,12 @@ local function mount(char)
  local phase=0
  local gravity=workspace.Gravity
  local floorY=root.Position.Y-clearance()
+ -- Sample the launch surface, never the peak of a previous bounce.
+ local ground=workspace:FindFirstChild("Meadow",true) or workspace:FindFirstChildOfClass("SpawnLocation")
+ local groundY=if ground and ground:IsA("BasePart") then ground.Position.Y+ground.Size.Y*.5 else floorY
+ local function altitudeBonus(power)
+  return power*math.clamp((floorY-groundY-.25)/24,0,1)
+ end
  local view=floorY+3.72
  local h=height()
  -- The humanoid can be supported by an edge beside the pogo tip.
@@ -260,6 +297,12 @@ local function mount(char)
   local showing=owner or pending
   local color=Color3.fromRGB(68,237,211):Lerp(Color3.fromRGB(255,189,30),charge)
   rim.Color=color
+  gauge.Visible=owner~=nil
+  if owner then
+   fill.Size=UDim2.fromOffset(12,math.round(106*charge))
+   fill.BackgroundColor3=color
+   outline.Color=if charge>=1 then color else Color3.fromRGB(243,250,255)
+  end
   pad.Text=if owner then tostring(math.floor(charge*100)).."%" else "HOLD\n& AIM"
   if not showing or aim.Magnitude<.08 then
    for _,p in bars do p.Transparency=1 end
@@ -267,7 +310,7 @@ local function mount(char)
   end
   local pos=V(root.Position.X,y+.15,root.Position.Z)
   local cf=CFrame.lookAt(pos,pos+aim)
-  local len=1+aim.Magnitude*(2+charge*2)
+  local len=1+aim.Magnitude*(2+charge*2+altitudeBonus(charge)*2.5)
   for i,p in bars do
    p.Transparency=.08
    p.Color=color
@@ -304,8 +347,9 @@ local function mount(char)
       pending=nil
       charge=0
      end
-     h=height()+power*4.5
-     duration=.633+.021*(h-1.85)
+     local bonus=altitudeBonus(power)
+     h=height()+power*4.5+bonus*4.5
+     duration=.633+.021*(h-1.85)+bonus*.27
      gravity=8*h/(duration*duration)
      takeoffY=root.Position.Y
      hum:ChangeState(Enum.HumanoidStateType.Freefall)
