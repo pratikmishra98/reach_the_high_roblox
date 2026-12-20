@@ -10,12 +10,16 @@ Open [places/jump.rbxl](places/jump.rbxl) in Roblox Studio and press Play to sta
 
 Holding during flight loads the next jump. On landing, Avi stays compressed until you release. A vertical meter fills while you hold and turns gold at full charge (0.72 seconds). On grass this adds 4.5 studs of height. Higher launch surfaces increase charged jump height and airtime, up to another 4.5 studs and about 0.36 seconds at 24.25 studs above the meadow. Ordinary bounces stay the same. On touch, drag farther for more horizontal travel.
 
-## Source and assets
+## Editing the island
 
-- `src/` mirrors the five Studio scripts by service for review and diffs.
-- `assets/` holds the Blender projects for Avi and the island. See [asset credits](assets/Polyfork-Credits.txt) for mesh attribution.
-- [First Bounce](places/First-Bounce.rbxlx) is the earlier standalone obstacle course.
+Open [jump.rbxl](places/jump.rbxl) in Studio. From the repository root, run `rojo serve` and connect the Rojo plugin to localhost on port 34872. The project maps the four active gameplay scripts and the island layout. The saved place supplies the meshes, lighting, spawn and other Studio settings. A standalone Rojo build contains only the mapped scripts.
+
+Edit [levels/Island.luau](levels/Island.luau) and start a fresh playtest. Each row gives an object name, reusable template name, world position, dimensions, yaw, collision and shadow settings. Change the first vector to move a prop. To add a second instance, copy its row and give the first field a new name. Keep the template name unchanged.
+
+The server builds the level from ServerStorage.IslandModels before replacing the Workspace preview during Play. Dragging a preview object in Edit mode does not change the layout. The original grouped scene is in ServerStorage.IslandBackup. The old installer in src/ServerStorage is historical and excluded from sync.
 
 ## Saving changes
 
-Studio and GitHub have separate histories. After each completed change, use Studio's **File → Download a Copy** to refresh `places/jump.rbxl`, update the affected script mirrors and assets, playtest, then commit and push the changes together. Editing files under `src/` does not automatically update the place.
+Commit script and layout edits directly. When changing Studio-only assets or refreshing the standalone snapshot, download a copy into places/jump.rbxl and commit it as well. Rojo sync and Git pushes do not publish the experience.
+
+The original Blender projects and the separated [prop meshes](assets/Island-Props.glb) are in assets. The import package (76157257259681) stays in ServerStorage. The templates use corrected transforms, collision and the existing palette. Reimporting the raw package does not recreate those adjustments. See [asset credits](assets/Polyfork-Credits.txt).

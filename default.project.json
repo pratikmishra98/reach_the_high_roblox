@@ -1,0 +1,32 @@
+{
+  "name": "Reach the High",
+  "tree": {
+    "$className": "DataModel",
+    "$ignoreUnknownInstances": true,
+    "ServerStorage": {
+      "$className": "ServerStorage",
+      "$ignoreUnknownInstances": true,
+      "IslandLayout": { "$path": "levels/Island.luau" }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "$ignoreUnknownInstances": true,
+      "LoadPolyforkCove": { "$path": "src/ServerScriptService/LoadPolyforkCove.server.luau" },
+      "PogoServer": { "$path": "src/ServerScriptService/PogoServer.server.luau" }
+    },
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "$ignoreUnknownInstances": true,
+      "AviRig": { "$path": "src/ReplicatedStorage/AviRig.luau" }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "$ignoreUnknownInstances": true,
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "$ignoreUnknownInstances": true,
+        "PogoRide": { "$path": "src/StarterPlayer/StarterPlayerScripts/PogoRide.client.luau" }
+      }
+    }
+  }
+}
