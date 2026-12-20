@@ -9,14 +9,101 @@ local ui=Instance.new("ScreenGui")
 ui.Name="RideInputs"
 ui.ResetOnSpawn=false
 ui.Parent=player:WaitForChild("PlayerGui")
+local UIS=game:GetService("UserInputService")
+local Gui=game:GetService("GuiService")
+local HOLD=.72
+local owner,origin,stick=nil,nil,Vector3.zero
+local charge,pending=0,nil
 local active=true
-local function switch() active=not active end
+-- Freeze only the touch aiming gesture so it cannot also orbit the camera.
+local locked,oldType
+local function unlock()
+ if locked then
+  if locked.CameraType==Enum.CameraType.Scriptable then locked.CameraType=oldType end
+  locked=nil
+ end
+end
+local function cancel()
+ unlock()
+ owner,origin,stick,charge,pending=nil,nil,Vector3.zero,0,nil
+end
+local function begin(input)
+ if owner or pending or UIS:GetFocusedTextBox() or Gui.MenuIsOpen then return end
+ if input.UserInputType==Enum.UserInputType.Touch then
+  locked=workspace.CurrentCamera
+  oldType=locked.CameraType
+  locked.CameraType=Enum.CameraType.Scriptable
+ end
+ owner=input
+ origin=Vector2.new(input.Position.X,input.Position.Y)
+ active=true
+end
+local function release(input)
+ if owner~=input then return end
+ if input.UserInputState==Enum.UserInputState.Cancel then cancel() return end
+ unlock()
+ pending={power=charge,aim=stick}
+ owner=nil
+end
+local pad=Instance.new("TextButton")
+pad.Name="Charge"
+pad.Active=true
+pad.AnchorPoint=Vector2.new(1,1)
+pad.Position=UDim2.new(1,-40,1,-104)
+pad.Size=UDim2.fromOffset(78,78)
+pad.BackgroundColor3=Color3.fromRGB(18,48,66)
+pad.BackgroundTransparency=.1
+pad.TextColor3=Color3.fromRGB(255,233,121)
+pad.Font=Enum.Font.GothamBold
+pad.TextSize=14
+pad.Text="HOLD\n& AIM"
+pad.Visible=UIS.TouchEnabled
+pad.Parent=ui
+Instance.new("UICorner",pad).CornerRadius=UDim.new(1,0)
+local rim=Instance.new("UIStroke",pad)
+rim.Thickness=3
+rim.Color=Color3.fromRGB(95,241,215)
+pad.InputBegan:Connect(function(input)
+ if input.UserInputType==Enum.UserInputType.Touch then begin(input) end
+end)
+UIS.InputBegan:Connect(function(input,used)
+ if used then return end
+ if input.UserInputType==Enum.UserInputType.MouseButton1 or input.KeyCode==Enum.KeyCode.Space or input.KeyCode==Enum.KeyCode.ButtonA then
+  begin(input)
+ elseif input.KeyCode==Enum.KeyCode.P then
+  cancel()
+  active=not active
+ end
+end)
+UIS.InputEnded:Connect(release)
+UIS.WindowFocusReleased:Connect(cancel)
+Gui.MenuOpened:Connect(cancel)
+UIS.TextBoxFocused:Connect(cancel)
+local function direction(camera,move)
+ if not owner then return move end
+ local offset,radius
+ if owner.UserInputType==Enum.UserInputType.Touch then
+  offset=Vector2.new(owner.Position.X,owner.Position.Y)-origin
+  radius=66
+ elseif owner.KeyCode==Enum.KeyCode.ButtonA then
+  return move
+ else
+  local size=camera.ViewportSize
+  offset=UIS:GetMouseLocation()-size*.5
+  radius=math.min(size.X,size.Y)*.32
+ end
+ if offset.Magnitude<radius*.16 then return move end
+ local right=camera.CFrame.RightVector
+ right=V(right.X,0,right.Z).Unit
+ local unit=offset.Unit
+ return (right*unit.X+right:Cross(Vector3.yAxis)*unit.Y)*math.clamp(offset.Magnitude/radius,.24,1)
+end
 local function buy()
  if (player:GetAttribute("Energy") or 0)>=(player:GetAttribute("NextCost") or 3) and (player:GetAttribute("SpringLevel") or 1)<6 then request:FireServer() end
 end
 game:GetService("UserInputService").TouchTap:Connect(function(points,processed)
  if processed then return end
- if #points==1 then switch() elseif #points==2 then buy() end
+ if not owner and #points==2 then buy() end
 end)
 local inputs=Instance.new("InputContext")
 inputs.Name="PogoActions"
@@ -37,7 +124,7 @@ local function bind(name,fn,...)
   if not game:GetService("UserInputService"):GetFocusedTextBox() then fn() end
  end)
 end
-bind("Bounce",switch,Enum.KeyCode.Space,Enum.KeyCode.ButtonA)
+
 bind("Upgrade",buy,Enum.KeyCode.U,Enum.KeyCode.ButtonY)
 local current
 local function mount(char)
@@ -113,7 +200,66 @@ local function mount(char)
  local view=floorY+3.72
  local h=height()
  local takeoffY=0
+ local aim=Vector3.zero
+ local launch=nil
+ local function control()
+  if hum.Health<=0 then cancel() return end
+  local manual=hum.MoveDirection
+  if owner then
+   aim=direction(camera,manual)
+   stick=aim
+  elseif pending then
+   aim=pending.aim
+  end
+  if loadTime and (owner or pending) then
+   hum:Move(Vector3.zero,false)
+  elseif launch and flight then
+   if manual.Magnitude>.08 and flight>.10 then
+    launch=nil
+   else
+    hum:Move(launch,false)
+   end
+  end
+ end
+ -- A non-colliding arrow on the launch plane shows heading and power.
+ local arrow=Instance.new("Model")
+ arrow.Name="LaunchGuide"
+ local bars={}
+ for i=1,3 do
+  local p=Instance.new("Part")
+  p.Material=Enum.Material.Neon
+  p.Anchored=true
+  p.CanQuery=false
+  p.CanCollide=false
+  p.CanTouch=false
+  p.CastShadow=false
+  p.Transparency=1
+  p.Parent=arrow
+  bars[i]=p
+ end
+ arrow.Parent=model
+ local function guide(y)
+  local showing=owner or pending
+  local color=Color3.fromRGB(68,237,211):Lerp(Color3.fromRGB(255,189,30),charge)
+  rim.Color=color
+  pad.Text=if owner then tostring(math.floor(charge*100)).."%" else "HOLD\n& AIM"
+  if not showing or aim.Magnitude<.08 then
+   for _,p in bars do p.Transparency=1 end
+   return
+  end
+  local pos=V(root.Position.X,y+.15,root.Position.Z)
+  local cf=CFrame.lookAt(pos,pos+aim)
+  local len=1+aim.Magnitude*(2+charge*2)
+  for i,p in bars do
+   p.Transparency=.08
+   p.Color=color
+   p.Size=V(.22,.1,if i==1 then len else 1.1)
+   p.CFrame=if i==1 then cf*CFrame.new(0,0,-.8-len/2)
+    else cf*CFrame.new(0,0,-.8-len)*CFrame.Angles(0,if i==2 then .72 else -.72,0)*CFrame.new(0,0,.5)
+  end
+ end
  local function physics(dt)
+  if owner then charge=math.min(1,charge+dt/HOLD) end
   if hum.Health<=0 or not root.Parent then return end
   if flight then flight+=dt end
   local v=root.AssemblyLinearVelocity.Y
@@ -125,10 +271,21 @@ local function mount(char)
   if near and (landed or loadTime) then
    floorY=hit.Position.Y
    flight=nil
+   launch=nil
    if active then
     loadTime=(loadTime or 0)+dt
-    if loadTime>=contact then
-     h=height()
+    if loadTime>=contact and not owner then
+     local power=if pending then pending.power else 0
+     if pending then
+      launch=pending.aim
+      hum:Move(launch,false)
+      local velocity=root.AssemblyLinearVelocity
+      local target=launch*hum.WalkSpeed
+      root:ApplyImpulse(V(target.X-velocity.X,0,target.Z-velocity.Z)*root.AssemblyMass)
+      pending=nil
+      charge=0
+     end
+     h=height()+power*4.5
      duration=.633+.021*(h-1.85)
      gravity=8*h/(duration*duration)
      takeoffY=root.Position.Y
@@ -178,11 +335,13 @@ local function mount(char)
   if flight then
    phase=38*math.clamp(flight/duration,0,1)
   elseif loadTime then
-   phase=38+10*math.clamp(loadTime/contact,0,1)
+   phase=if owner or pending then 38+(4+2*charge)*math.min(loadTime/.055,1)
+    else 38+10*math.clamp(loadTime/contact,0,1)
   end
   local targetWeight=if flight or loadTime then 1 else 0
   weight+=(targetWeight-weight)*(1-math.exp(-32*dt))
-  local move=hum.MoveDirection
+  guide(y)
+  local move=if (owner or pending) and loadTime then aim else hum.MoveDirection
   if move.Magnitude>.05 then moved=true end
   local turn=0
   if moved and move.Magnitude>.05 then
@@ -205,9 +364,12 @@ local function mount(char)
   local fov=47+math.min(20,(h-1.85)*2.6)
   camera.FieldOfView+=(fov-camera.FieldOfView)*(1-math.exp(-8*dt))
  end
+ Run:BindToRenderStep("PogoInput",Enum.RenderPriority.Input.Value+5,control)
  local connection=Run.PreSimulation:Connect(physics)
  Run:BindToRenderStep("AviFlight",Enum.RenderPriority.Camera.Value-1,render)
  current=function()
+  cancel()
+  Run:UnbindFromRenderStep("PogoInput")
   connection:Disconnect()
   if camera and camera.Parent then camera.FieldOfView=oldFov end
   if hum.Parent then hum.CameraOffset=Vector3.zero end
