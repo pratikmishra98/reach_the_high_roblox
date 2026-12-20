@@ -89,8 +89,10 @@ local function direction(camera,move)
   return move
  else
   local size=camera.ViewportSize
-  offset=UIS:GetMouseLocation()-size*.5
-  radius=math.min(size.X,size.Y)*.32
+  -- Horizontal cursor position steers the view. Aim along that heading.
+  local forward=camera.CFrame.LookVector
+  local reach=math.clamp((1-UIS:GetMouseLocation().Y/math.max(size.Y,1))*2,0,1)
+  return V(forward.X,0,forward.Z).Unit*reach
  end
  if offset.Magnitude<radius*.16 then return move end
  local right=camera.CFrame.RightVector
@@ -317,28 +319,24 @@ local function mount(char)
   end
   lift.Force=if flight then Vector3.yAxis*root.AssemblyMass*(workspace.Gravity-gravity) else Vector3.zero
  end
- -- Pan toward the pointer without rotating the basis used for jump aiming.
- local pan=Vector2.zero
- local function cursorPan(dt)
-  local target=Vector2.zero
+ -- Orbit before Roblox samples camera-relative movement. Keep the new
+ -- heading when the cursor returns to the middle or leaves the viewport.
+ local function steer(dt)
+  if alignView or hum.Health<=0 or workspace.CurrentCamera~=camera
+   or UIS.PreferredInput~=Enum.PreferredInput.KeyboardAndMouse
+   or UIS.MouseBehavior~=Enum.MouseBehavior.Default or Gui.MenuIsOpen
+   or UIS:GetFocusedTextBox() or camera.CameraSubject~=hum
+   or camera.CameraType~=Enum.CameraType.Custom then return end
   local size=camera.ViewportSize
-  if UIS.PreferredInput==Enum.PreferredInput.KeyboardAndMouse
-   and UIS.MouseBehavior==Enum.MouseBehavior.Default and not Gui.MenuIsOpen
-   and not UIS:GetFocusedTextBox() and camera.CameraSubject==hum
-   and camera.CameraType==Enum.CameraType.Custom and size.X>0 and size.Y>0 then
-   local pos=UIS:GetMouseLocation()
-   if pos.X>=0 and pos.X<size.X and pos.Y>=0 and pos.Y<size.Y then
-    local delta=pos/size*2-Vector2.one
-    local amount=math.clamp((delta.Magnitude-.06)/.94,0,1)
-    if amount>0 then target=delta.Unit*amount end
-   end
-  end
-  pan+=(target-pan)*(1-math.exp(-10*dt))
-  local frame=camera.CFrame
-  local distance=(frame.Position-camera.Focus.Position).Magnitude
-  local span=math.min(8,distance*math.tan(math.rad(camera.FieldOfView*.5)))
-  local shift=frame.RightVector*pan.X*.48-frame.UpVector*pan.Y*.32
-  return root.CFrame:VectorToObjectSpace(shift*span)
+  local pos=UIS:GetMouseLocation()
+  if pos.X<0 or pos.X>=size.X or pos.Y<0 or pos.Y>=size.Y then return end
+  local x=2*pos.X/size.X-1
+  local strength=math.clamp((math.abs(x)-.15)/.8,0,1)
+  if strength==0 then return end
+  local angle=-math.sign(x)*strength*math.rad(150)*math.min(dt,.05)
+  local pivot=camera.Focus.Position
+  camera.CFrame=CFrame.new(pivot)*CFrame.Angles(0,angle,0)*(camera.CFrame-pivot)
+  yaw=heading(camera.CFrame.LookVector)
  end
  local function render(dt)
   if hum.Health<=0 or not root.Parent then return end
@@ -383,15 +381,17 @@ local function mount(char)
   local target=y+3.15+mid*(1-2*travel)
   view+=(target-view)*(1-math.exp(-15*dt))
   local center=target+.42*math.tanh((view-target)/.8)
-  hum.CameraOffset=V(0,center-root.Position.Y-1.5,0)+cursorPan(dt)
+  hum.CameraOffset=V(0,center-root.Position.Y-1.5,0)
   local fov=47+math.min(20,(h-1.85)*2.6)
   camera.FieldOfView+=(fov-camera.FieldOfView)*(1-math.exp(-8*dt))
  end
+ Run:BindToRenderStep("PogoTurn",Enum.RenderPriority.Input.Value-1,steer)
  Run:BindToRenderStep("PogoInput",Enum.RenderPriority.Input.Value+5,control)
  local connection=Run.PreSimulation:Connect(physics)
  Run:BindToRenderStep("AviFlight",Enum.RenderPriority.Camera.Value-1,render)
  current=function()
   cancel()
+  Run:UnbindFromRenderStep("PogoTurn")
   Run:UnbindFromRenderStep("PogoInput")
   connection:Disconnect()
   if camera and camera.Parent then camera.FieldOfView=oldFov end

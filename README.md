@@ -4,11 +4,11 @@ Open [places/jump.rbxl](places/jump.rbxl) in Roblox Studio and press Play to sta
 
 ## Controls
 
-- **Desktop** — Steer with WASD. Move the cursor to pan the view, even while charging. Bring it back to the centre to recenter the camera. Hold Space or the left mouse button and aim from the centre of the screen. Release to jump. Press P to pause or resume bouncing and U to spend energy on an upgrade.
+- **Desktop** — Steer with WASD. Move the cursor left or right to turn Avi and the camera together. The farther from centre, the faster the turn. Return to the middle to stop turning. Hold Space or the left mouse button to charge, then release to jump straight ahead. Move the cursor below halfway down the screen for a shorter jump. Press P to pause or resume bouncing and U to spend energy on an upgrade.
 - **Touch** — Steer with the thumbstick. Hold the **Hold & Aim** button, drag in the direction you want to jump, then lift your finger. Tap with two fingers to upgrade.
 - **Gamepad** — Use the left stick and hold A to charge. Release A to jump. Press Y to upgrade.
 
-Holding during flight loads the next jump. On landing, Avi stays compressed until you release. A full charge takes 0.72 seconds and adds 4.5 studs of height. Aim farther out for more horizontal travel.
+Holding during flight loads the next jump. On landing, Avi stays compressed until you release. A full charge takes 0.72 seconds and adds 4.5 studs of height. On touch, drag farther for more horizontal travel.
 
 ## Source and assets
 
