@@ -317,6 +317,29 @@ local function mount(char)
   end
   lift.Force=if flight then Vector3.yAxis*root.AssemblyMass*(workspace.Gravity-gravity) else Vector3.zero
  end
+ -- Pan toward the pointer without rotating the basis used for jump aiming.
+ local pan=Vector2.zero
+ local function cursorPan(dt)
+  local target=Vector2.zero
+  local size=camera.ViewportSize
+  if UIS.PreferredInput==Enum.PreferredInput.KeyboardAndMouse
+   and UIS.MouseBehavior==Enum.MouseBehavior.Default and not Gui.MenuIsOpen
+   and not UIS:GetFocusedTextBox() and camera.CameraSubject==hum
+   and camera.CameraType==Enum.CameraType.Custom and size.X>0 and size.Y>0 then
+   local pos=UIS:GetMouseLocation()
+   if pos.X>=0 and pos.X<size.X and pos.Y>=0 and pos.Y<size.Y then
+    local delta=pos/size*2-Vector2.one
+    local amount=math.clamp((delta.Magnitude-.06)/.94,0,1)
+    if amount>0 then target=delta.Unit*amount end
+   end
+  end
+  pan+=(target-pan)*(1-math.exp(-10*dt))
+  local frame=camera.CFrame
+  local distance=(frame.Position-camera.Focus.Position).Magnitude
+  local span=math.min(8,distance*math.tan(math.rad(camera.FieldOfView*.5)))
+  local shift=frame.RightVector*pan.X*.48-frame.UpVector*pan.Y*.32
+  return root.CFrame:VectorToObjectSpace(shift*span)
+ end
  local function render(dt)
   if hum.Health<=0 or not root.Parent then return end
   if alignView and camera.CameraSubject==hum then
@@ -360,7 +383,7 @@ local function mount(char)
   local target=y+3.15+mid*(1-2*travel)
   view+=(target-view)*(1-math.exp(-15*dt))
   local center=target+.42*math.tanh((view-target)/.8)
-  hum.CameraOffset=V(0,center-root.Position.Y-1.5,0)
+  hum.CameraOffset=V(0,center-root.Position.Y-1.5,0)+cursorPan(dt)
   local fov=47+math.min(20,(h-1.85)*2.6)
   camera.FieldOfView+=(fov-camera.FieldOfView)*(1-math.exp(-8*dt))
  end
