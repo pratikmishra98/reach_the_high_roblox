@@ -198,7 +198,23 @@ local function mount(char)
  local floorY=root.Position.Y-clearance()
  local view=floorY+3.72
  local h=height()
+ -- The humanoid can be supported by an edge beside the pogo tip.
  local takeoffY=0
+ local probes={V(.55,0,0),V(-.55,0,0),V(0,0,.55),V(0,0,-.55),
+  V(.42,0,.42),V(.42,0,-.42),V(-.42,0,.42),V(-.42,0,-.42)}
+ local function support()
+  local foot=root.Position.Y-clearance()
+  local hit=below(.19)
+  if hit and hit.Normal.Y>.32 and hit.Position.Y<=foot+.65 then return hit.Position.Y end
+  if hum.FloorMaterial~=Enum.Material.Air then return foot end
+  local down=V(0,-1.1,0)
+  local start=V(root.Position.X,foot+.75,root.Position.Z)
+  for _,offset in probes do
+   local side=workspace:Raycast(start+offset,down,test)
+   if side and side.Normal.Y>.32 then return foot end
+  end
+  return nil
+ end
  local aim=Vector3.zero
  local launch=nil
  local function control()
@@ -262,13 +278,14 @@ local function mount(char)
   if hum.Health<=0 or not root.Parent then return end
   if flight then flight+=dt end
   local v=root.AssemblyLinearVelocity.Y
-  local hit=below(.27)
-  local near=hit and hit.Normal.Y>.55 and hit.Distance<=clearance()+.15
-  local landed=near and v<3 and (not flight or flight>duration*.5)
+  local surface=nil
+  if loadTime or (v<3 and (not flight or flight>duration*.45)) then
+   surface=support()
+  end
   -- Latch one contact. Roblox can briefly report Air while the controller
   -- is settling on a surface. Do not rewind the compression when it does.
-  if near and (landed or loadTime) then
-   floorY=hit.Position.Y
+  if surface then
+   floorY=surface
    flight=nil
    launch=nil
    if active then
@@ -289,7 +306,10 @@ local function mount(char)
      gravity=8*h/(duration*duration)
      takeoffY=root.Position.Y
      hum:ChangeState(Enum.HumanoidStateType.Freefall)
-     root:ApplyImpulse(Vector3.yAxis*root.AssemblyMass*(4*h/duration-v))
+     -- Set just the vertical speed after the state change. A floor
+     -- impact can consume the pre-contact downward speed in this frame.
+     local velocity=root.AssemblyLinearVelocity
+     root.AssemblyLinearVelocity=V(velocity.X,4*h/duration,velocity.Z)
      flight=0
      loadTime=nil
     end
@@ -297,22 +317,29 @@ local function mount(char)
     loadTime=nil
     hum:Move(Vector3.zero,false)
    end
-  elseif flight and flight<duration and flight>0 then
-   -- Stop tracking the original arc if a ceiling interrupts ascent.
-   local t=flight/duration
-   local desired=4*h/duration*(1-2*t)
-   if desired>1 and v<-.5 and workspace:Raycast(root.Position,V(0,3.2,0),test) then
-    flight=duration
-   else
-    -- Correct small differences from the humanoid floor solver only on Y.
-    local miss=takeoffY+4*h*t*(1-t)-root.Position.Y
-    local adjust=desired-v+math.clamp(10*miss,-3,3)
-    if math.abs(adjust)>.08 then
-     root:ApplyImpulse(Vector3.yAxis*root.AssemblyMass*adjust)
-    end
-   end
   else
    loadTime=nil
+   -- Never drive the body through a ceiling or keep applying lift after
+   -- the planned arc. The solver handles impacts and longer falls.
+   if flight then
+    local t=flight/duration
+    local speed=4*h/duration*(1-2*t)
+    if t>=1 or (t<.45 and v<=0 and flight>.04) then
+     flight=nil
+     launch=nil
+    elseif flight>0 then
+     local errorY=takeoffY+4*h*t*(1-t)-root.Position.Y
+     local target=speed+math.clamp(10*errorY,-3,3)
+     -- Don't add upward speed after a head strike or during descent.
+     if speed<=0 then target=math.min(0,target) end
+     if target>0 and workspace:Raycast(root.Position,V(0,3.1,0),test) then
+      flight=nil
+      launch=nil
+     elseif math.abs(target-v)>.08 then
+      root:ApplyImpulse(Vector3.yAxis*root.AssemblyMass*(target-v))
+     end
+    end
+   end
   end
   lift.Force=if flight then Vector3.yAxis*root.AssemblyMass*(workspace.Gravity-gravity) else Vector3.zero
  end
@@ -330,7 +357,7 @@ local function mount(char)
   local hit=below(25)
   local y=root.Position.Y-clearance()
   local gap=if hit then math.max(0,y-hit.Position.Y) else 30
-  if hit and (gap<.065 or loadTime) then y=hit.Position.Y end
+  if loadTime then y=floorY elseif hit and math.abs(y-hit.Position.Y)<.065 then y=hit.Position.Y end
   shade(hit,gap)
   -- Retiming the Blender tracks from actual flight and contact prevents
   -- animation drift when the next platform has a different height.
