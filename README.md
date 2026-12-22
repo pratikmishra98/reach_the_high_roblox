@@ -20,7 +20,7 @@ The server builds the level from ServerStorage.IslandModels before replacing the
 
 ## Collision checks
 
-Run [check_pogo.luau](tools/check_pogo.luau) in the Studio client command bar during a fresh solo playtest. It moves the rider through seven landing cases and restores the starting position. Keep movement and charge controls released during the checks. The test is excluded from the game.
+Run [check_pogo.luau](tools/check_pogo.luau) in the Studio client command bar during a fresh solo playtest. It moves the rider through eight landing cases and a frame-by-frame spring check and restores the starting position. Keep movement and charge controls released during the checks. The test is excluded from the game.
 
 The tree contact grids come from the separated meshes. Run `python3 tools/bake_trees.py` after replacing the tree geometry in the source GLB. Moving, scaling or turning a tree around the vertical axis does not require a rebake.
 

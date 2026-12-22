@@ -223,6 +223,7 @@ local function mount(char)
  local contact=.083
  local loadTime=nil
  local flight=nil
+ local releasePhase=48
  local duration=.63
  local weight=0
  local phase=0
@@ -246,7 +247,7 @@ local function mount(char)
  -- Sampling only the end of a frame skips narrow leaves while steering.
  local function crossLeaves(from,to)
   local delta=to-from
-  if delta.Y>.01 or delta.Magnitude>10 then return nil end
+  if delta.Y>.01 then return nil end
   local steps=math.clamp(math.ceil(V(delta.X,0,delta.Z).Magnitude/.10),1,16)
   local start=from
   for i=1,steps do
@@ -364,6 +365,12 @@ local function mount(char)
   if flight then flight+=dt end
   local v=root.AssemblyLinearVelocity.Y
   local tip=root.Position-up*clearance()
+  -- A teleport invalidates the previous trajectory and contact sweep.
+  if (tip-previousTip).Magnitude>10 then
+   flight,launch,planted,loadTime=nil,nil,nil,nil
+   previousTip=tip
+   stuckTime=0
+  end
   local surface=nil
   -- Compression is a single contact, not a new landing every frame.
   if planted and ((tip-planted.point).Magnitude>1.5
@@ -371,10 +378,19 @@ local function mount(char)
    planted=nil
    loadTime=nil
   end
+  -- After a fast drop, the solver can already be pushing the root back
+  -- up before we get a frame at ground height. Catch the first crossing.
+  local crossing=nil
+  if not planted and previousTip.Y-tip.Y>.1 then
+   local swept=workspace:Raycast(previousTip,tip-previousTip,test)
+   if swept and swept.Normal.Y>.32 then crossing=swept end
+  end
   if planted then
    surface=planted.point.Y
-  elseif v<=.5 and (not flight or flight>.045) then
-   local hit=floorHit(tip,.24,.08)
+  elseif crossing or (loadTime and v<4) or (v<=.5 and (not flight or flight>.045)) then
+   -- The humanoid nudges upwards as it settles on grass. That tiny
+   -- rebound must not restart compression. Still require tip contact.
+   local hit=crossing or floorHit(tip,.24,.08)
    local leaf,tree=crossLeaves(previousTip,tip)
    if leaf and (not hit or leaf.Y>hit.Position.Y) then
     planted={point=leaf,part=tree,leaf=true}
@@ -396,7 +412,7 @@ local function mount(char)
      surface=hit.Position.Y
      -- Keep free movement on the meadow and beach. Plant the tip on
      -- props so it cannot slide off a sloped roof during compression.
-     if recovered or owner or pending or (hit.Instance.Name~="Meadow" and hit.Instance.Name~="Beach") then
+     if recovered or (crossing and (v>.5 or surface-tip.Y>.15)) or owner or pending or (hit.Instance.Name~="Meadow" and hit.Instance.Name~="Beach") then
       planted={point=hit.Position,part=hit.Instance}
      end
     end
@@ -442,6 +458,9 @@ local function mount(char)
      hum:ChangeState(Enum.HumanoidStateType.Freefall)
      root:ApplyImpulse(Vector3.yAxis*root.AssemblyMass*(4*h/duration-v))
      planted=nil
+     -- Continue from the last visible spring pose on release, especially
+     -- after a held jump or on a client rendering only 30 frames/sec.
+     releasePhase=math.clamp(phase,38,48)
      flight=0
      loadTime=nil
     end
@@ -465,12 +484,14 @@ local function mount(char)
      root:ApplyImpulse(Vector3.yAxis*root.AssemblyMass*adjust)
     end
    end
-  else
-   flight=nil
+  elseif flight then
+   -- Crossing the launch elevation is not a landing. Keep the descending
+   -- pose and ease back to world gravity if we fall past the platform.
    launch=nil
   end
+  local dropBlend=if flight then math.clamp((flight-duration)/.18,0,1) else 0
   lift.Force=if planted and planted.leaf then Vector3.yAxis*root.AssemblyMass*workspace.Gravity
-   elseif flight and flight<duration then Vector3.yAxis*root.AssemblyMass*(workspace.Gravity-gravity) else Vector3.zero
+   elseif flight then up*root.AssemblyMass*(workspace.Gravity-gravity)*(1-dropBlend) else Vector3.zero
  end
  -- Roblox already orbits on Left/Right. Follow that heading once per
  -- frame, including the last camera update before the key was released.
@@ -490,15 +511,36 @@ local function mount(char)
    hit={Position=V(root.Position.X,leaf,root.Position.Z),Normal=Vector3.yAxis}
   end
   local gap=if hit then math.max(0,y-hit.Position.Y) else 30
-  if planted then y=planted.point.Y elseif loadTime then y=floorY elseif hit and math.abs(y-hit.Position.Y)<.065 then y=hit.Position.Y end
+  if planted then
+   y=planted.point.Y
+  elseif loadTime then
+   y=floorY
+  elseif hit and hit.Normal.Y>.32 and (math.abs(y-hit.Position.Y)<.065
+   or (previousTip.Y>=hit.Position.Y and y<hit.Position.Y)) then
+   y=hit.Position.Y
+  end
   shade(hit,gap)
   -- Retiming the Blender tracks from actual flight and contact prevents
   -- animation drift when the next platform has a different height.
   if flight then
-   phase=38*math.clamp(flight/duration,0,1)
+   -- Frames 48 and 0 match. Finish extending without snapping the
+   -- rider's body upright on the same frame the root starts climbing.
+   local elapsed=flight+dt
+   if elapsed<.04 and releasePhase<48 then
+    phase=releasePhase+(48-releasePhase)*elapsed/.04
+   else
+    phase=38*math.clamp(flight/duration,0,1)
+   end
   elseif loadTime then
-   phase=if owner or pending then 38+(4+2*charge)*math.min(loadTime/.055,1)
-    else 38+10*math.clamp(loadTime/contact,0,1)
+   if owner or pending then
+    phase=38+(4+2*charge)*math.min(loadTime/.055,1)
+   else
+    -- Frame 38 is impact, 44 is maximum compression, 48 is extended.
+    -- Leave the final fraction of the stroke for the takeoff blend.
+    local t=math.clamp(loadTime/contact,0,1)
+    local eased=t*t*(3-2*t)
+    phase=38+10*(.15*t+.85*eased)
+   end
   end
   local targetWeight=if flight or loadTime then 1 else 0
   weight+=(targetWeight-weight)*(1-math.exp(-32*dt))

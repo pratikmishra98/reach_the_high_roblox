@@ -48,6 +48,40 @@ local function drop(pos, steering)
     end
     return #launches, longest, low, launches[1] and launches[1].y
 end
+-- Count reversals in the visible rider during successive uncharged landings.
+local function checkStroke()
+    local rig = workspace.AviPogo
+    local pad, crown = rig.PrimaryPart, rig.Crown
+    local prevY, rising, falling = nil, false, false
+    local last, count, dips, worst, longest = nil, 0, 0, 0, 0
+    local elapsed = 0
+    while elapsed < 5 do
+        local dt = run.RenderStepped:Wait()
+        elapsed += dt
+        local y = crown.Position.Y
+        local foot = pad.Position.Y-pad.Size.Y/2
+        if prevY and last then
+            if foot < last-.04 then
+                if not falling then
+                    rising, falling, dips = false, true, 0
+                end
+                longest = 0
+            elseif falling and foot > last+.04 then
+                count += 1
+                falling = false
+            end
+            if falling then
+                if y > prevY+.025 then rising=true end
+                if rising and y < prevY-.025 then dips += 1 end
+                if math.abs(foot-last)<.01 then longest += dt end
+                worst = math.max(worst,longest)
+                assert(dips==0, "Spring compressed twice during one landing")
+            end
+        end
+        prevY, last = y, foot
+    end
+    check("Continuous meadow bounce", count>=5 and worst<.125, {cycles=count, maxContact=worst})
+end
 local function cases()
     local maple = scene.Maple01
     local pos = maple.Position+Vector3.new(0,maple.Size.Y/2+offset+1.95,3.5)
@@ -63,6 +97,30 @@ local function cases()
         n,stall,low,first = drop(at)
         check(p.Name.." "..case[2], n>=2 and stall<.35, {launches=n,stall=stall,low=low})
     end
+    checkStroke()
+    -- A large drop previously buried the visible pad and produced a
+    -- second dip as the humanoid recovered before spring compression.
+    local field = scene.Meadow
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Include
+    params.FilterDescendantsInstances = {field}
+    local ground = workspace:Raycast(field.Position+Vector3.yAxis*4,-Vector3.yAxis*8,params).Position
+    root.CFrame = CFrame.new(ground+Vector3.yAxis*(offset+18))
+    root.AssemblyLinearVelocity = Vector3.zero
+    local pad = workspace.AviPogo.PrimaryPart
+    local elapsed, impact, rebound, minimum = 0, nil, nil, math.huge
+    while elapsed<1.5 do
+        elapsed += run.RenderStepped:Wait()
+        local gap = pad.Position.Y-pad.Size.Y/2-ground.Y
+        if elapsed<.15 then continue end
+        minimum = math.min(minimum,gap)
+        if gap<.06 and not impact then impact=elapsed end
+        if impact and gap>.1 and root.AssemblyLinearVelocity.Y>6 then
+            rebound = elapsed-impact
+            break
+        end
+    end
+    check("High drop",minimum>-.08 and rebound and rebound<.14,{lowest=minimum,rebound=rebound})
     local palm = scene.Palm01
     local trees = require(game.ReplicatedStorage.TreeSurfaces)
     local open
@@ -81,4 +139,4 @@ root.CFrame = start
 root.AssemblyLinearVelocity = Vector3.zero
 assert(ok,err)
 assert(#failures==0,"Pogo regressions: "..table.concat(failures,", "))
-return "7 pogo checks passed"
+return "9 pogo checks passed"
