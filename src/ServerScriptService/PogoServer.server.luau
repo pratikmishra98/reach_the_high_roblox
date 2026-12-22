@@ -12,6 +12,20 @@ local function hide(d)
  if d:IsA("BasePart") or d:IsA("Decal") then d.Transparency=1 end
  if d:IsA("BasePart") then d.CastShadow=false end
 end
+local padRadius=.189
+local padOffsets={Vector3.zero,Vector3.new(.13,0,0),Vector3.new(-.13,0,0),
+ Vector3.new(0,0,.13),Vector3.new(0,0,-.13)}
+local function touchesSurface(position,foot,ground)
+ for _,offset in ipairs(padOffsets) do
+  local rise=padRadius-math.sqrt(padRadius*padRadius-offset.Magnitude^2)
+  local at=position+offset
+  local y=foot+rise
+  local hit=workspace:Raycast(at,Vector3.new(0,y-at.Y-.18,0),ground)
+  if (hit and hit.Normal.Y>.25 and math.abs(hit.Position.Y-y)<.18)
+   or trees.top(at,y-.18,y+.18) then return true end
+ end
+ return false
+end
 local function setup(player)
  player:SetAttribute("SpringLevel",1)
  player:SetAttribute("Energy",0)
@@ -36,10 +50,8 @@ local function setup(player)
    local y=root.Position.Y
    local clearance=root.Size.Y/2+h.HipHeight
    if h.RigType==Enum.HumanoidRigType.R6 then clearance+=char["Left Leg"].Size.Y end
-   local hit=workspace:Raycast(root.Position,Vector3.new(0,-clearance-.18,0),ground)
    local foot=y-clearance
-   if (hit and hit.Normal.Y>.32 and math.abs(hit.Position.Y-foot)<.2)
-    or trees.top(root.Position,foot-.18,foot+.18) then
+   if touchesSurface(root.Position,foot,ground) then
     if origin and peak-origin>.78 then
      player:SetAttribute("Energy",player:GetAttribute("Energy")+1)
     end

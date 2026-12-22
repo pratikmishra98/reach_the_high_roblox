@@ -12,7 +12,7 @@ Holding during flight loads the next jump. On landing, Avi stays compressed unti
 
 ## Editing the island
 
-Open [jump.rbxl](places/jump.rbxl) in Studio. From the repository root, run `rojo serve` and connect the Rojo plugin to localhost on port 34872. The project maps the active gameplay scripts and tree contact data and the island layout. The saved place supplies the meshes, lighting, spawn and other Studio settings. A standalone Rojo build contains only the mapped scripts.
+Open [jump.rbxl](places/jump.rbxl) in Studio. From the repository root, run `rojo serve` and connect the Rojo plugin to localhost on port 34872. The project maps the active gameplay scripts, landing geometry and island layout. The saved place supplies the meshes, lighting, spawn and other Studio settings. A standalone Rojo build contains only the mapped scripts.
 
 Edit [levels/Island.luau](levels/Island.luau) and start a fresh playtest. Each row gives an object name, reusable template name, world position, dimensions, yaw, collision and shadow settings. Change the first vector to move a prop. To add a second instance, copy its row and give the first field a new name. Keep the template name unchanged.
 
@@ -20,9 +20,9 @@ The server builds the level from ServerStorage.IslandModels before replacing the
 
 ## Collision checks
 
-Run [check_pogo.luau](tools/check_pogo.luau) in the Studio client command bar during a fresh solo playtest. It moves the rider through eight landing cases and a frame-by-frame spring check and restores the starting position. Keep movement and charge controls released during the checks. The test is excluded from the game.
+Run [check_pogo.luau](tools/check_pogo.luau) in the Studio client command bar during a fresh solo playtest. It moves the rider through eight landing cases and a frame-by-frame spring check and restores the starting position. Keep movement and charge controls released during the checks. The test is excluded from the game. Run [check_prop_edges.luau](tools/check_prop_edges.luau) to check multiple landing positions per prop. Set its optional name pattern to run a smaller batch.
 
-The tree contact grids come from the separated meshes. Run `python3 tools/bake_trees.py` after replacing the tree geometry in the source GLB. Moving, scaling or turning a tree around the vertical axis does not require a rebake.
+The one-way landing geometry for foliage, flowers, the parasol, balloons and clouds comes from spatially indexed triangles in the separated meshes. Tree trunks and the umbrella pole retain physical colliders. Other props use their Roblox collision shapes. Run `python3 tools/bake_trees.py` after replacing any of these meshes in the source GLB, and update the Rojo mapping if the generated module list changes. Moving, rotating or scaling an existing prop requires no rebake.
 
 ## Saving changes
 

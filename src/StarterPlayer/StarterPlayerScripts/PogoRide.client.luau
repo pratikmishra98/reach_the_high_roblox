@@ -240,27 +240,54 @@ local function mount(char)
  local takeoffY=0
  local previousTip=root.Position-Vector3.yAxis*clearance()
  local planted=nil
+ local holdingPhysics=false
  local stuckTime=0
  local up=Vector3.yAxis
 
- -- Search the actual path of the spring, including horizontal travel.
- -- Sampling only the end of a frame skips narrow leaves while steering.
+ -- The pad is a small sphere. Use its footprint during a descent
+ -- rather than letting a single point slip through a narrow leaf or seam.
+ local padRadius=.189
+ local padOffsets={V(.13,0,0),V(-.13,0,0),V(0,0,.13),V(0,0,-.13)}
+ local function sphereOffset(offset)
+  -- The bottom of a sphere rises toward its edge.
+  return offset+up*(padRadius-math.sqrt(padRadius*padRadius-offset.Magnitude^2))
+ end
  local function crossLeaves(from,to)
-  local delta=to-from
-  if delta.Y>.01 then return nil end
-  local steps=math.clamp(math.ceil(V(delta.X,0,delta.Z).Magnitude/.10),1,16)
-  local start=from
-  for i=1,steps do
-   local finish=from:Lerp(to,i/steps)
-   local y,tree=trees.top(finish,finish.Y-.025,start.Y+.025)
-   if y then return V(finish.X,y,finish.Z),tree end
-   start=finish
+  if to.Y-from.Y>.01 then return nil end
+  local start=from+up*.025
+  local finish=to-up*.025
+  local best,bestPart=trees.cast(start,finish)
+  -- Project each contact back onto the center of the round pad. Moving
+  -- the rider onto an off-center contact made repeated hops creep uphill.
+  for _,offset in ipairs(padOffsets) do
+   local sample=sphereOffset(offset)
+   local hit,tree=trees.cast(start+sample,finish+sample)
+   if hit then
+    local center=hit-sample
+    if not best or center.Y>best.Y then best,bestPart=center,tree end
+   end
   end
+  return best,bestPart
  end
 
- local function floorHit(tip,above,belowTip)
-  local hit=workspace:Raycast(tip+up*above,-up*(above+belowTip),test)
-  if hit and hit.Normal.Y>.32 then return hit end
+ local function floorHit(tip,above,belowTip,usePad)
+  local start=tip+up*above
+  local delta=-up*(above+belowTip)
+  local hit=workspace:Raycast(start,delta,test)
+  local best=if hit and hit.Normal.Y>.25 then hit else nil
+  if usePad then
+   for _,offset in ipairs(padOffsets) do
+    local sample=sphereOffset(offset)
+    local side=workspace:Raycast(start+sample,delta,test)
+    if side and side.Normal.Y>.25 then
+     local center=side.Position-sample
+     if not best or center.Y>best.Position.Y then
+      best={Position=center,Normal=side.Normal,Instance=side.Instance}
+     end
+    end
+   end
+  end
+  return best
  end
 
  -- Roblox can rest a wide, hidden torso on a lip with air below the tip.
@@ -276,7 +303,7 @@ local function mount(char)
     local dir=V(math.cos(angle),0,math.sin(angle))
     local hit=floorHit(tip+dir*radius,.72,.76)
     if hit then
-     if radius<=.38 and not workspace:Raycast(root.Position,dir*radius,test) then
+     if radius<=.18 and not workspace:Raycast(root.Position,dir*radius,test) then
       return hit
      end
      away-=dir
@@ -390,10 +417,11 @@ local function mount(char)
   elseif crossing or (loadTime and v<4) or (v<=.5 and (not flight or flight>.045)) then
    -- The humanoid nudges upwards as it settles on grass. That tiny
    -- rebound must not restart compression. Still require tip contact.
-   local hit=crossing or floorHit(tip,.24,.08)
+   local hit=floorHit(tip,.24,.08,true)
+   if crossing and (not hit or crossing.Position.Y>hit.Position.Y) then hit=crossing end
    local leaf,tree=crossLeaves(previousTip,tip)
    if leaf and (not hit or leaf.Y>hit.Position.Y) then
-    planted={point=leaf,part=tree,leaf=true}
+    planted={point=leaf,part=tree}
     surface=leaf.Y
    else
     local recovered=false
@@ -428,6 +456,10 @@ local function mount(char)
    flight=nil
    launch=nil
    if planted then
+    if not holdingPhysics then
+     hum:ChangeState(Enum.HumanoidStateType.Physics)
+     holdingPhysics=true
+    end
     local shift=planted.point-tip
     if shift.Magnitude>.001 then root.CFrame+=shift end
     root.AssemblyLinearVelocity=Vector3.zero
@@ -455,6 +487,7 @@ local function mount(char)
      duration=.633+.021*(h-1.85)+bonus*.27
      gravity=8*h/(duration*duration)
      takeoffY=root.Position.Y
+     holdingPhysics=false
      hum:ChangeState(Enum.HumanoidStateType.Freefall)
      root:ApplyImpulse(Vector3.yAxis*root.AssemblyMass*(4*h/duration-v))
      planted=nil
@@ -489,8 +522,12 @@ local function mount(char)
    -- pose and ease back to world gravity if we fall past the platform.
    launch=nil
   end
+  if holdingPhysics and not planted then
+   holdingPhysics=false
+   hum:ChangeState(Enum.HumanoidStateType.Freefall)
+  end
   local dropBlend=if flight then math.clamp((flight-duration)/.18,0,1) else 0
-  lift.Force=if planted and planted.leaf then Vector3.yAxis*root.AssemblyMass*workspace.Gravity
+  lift.Force=if planted then Vector3.yAxis*root.AssemblyMass*workspace.Gravity
    elseif flight then up*root.AssemblyMass*(workspace.Gravity-gravity)*(1-dropBlend) else Vector3.zero
  end
  -- Roblox already orbits on Left/Right. Follow that heading once per
@@ -506,9 +543,9 @@ local function mount(char)
   end
   local hit=below(25)
   local y=root.Position.Y-clearance()
-  local leaf=trees.top(root.Position,y-25,y+.05)
+  local leaf,_,leafNormal=trees.top(root.Position,y-25,y+.05)
   if leaf and (not hit or leaf>hit.Position.Y) then
-   hit={Position=V(root.Position.X,leaf,root.Position.Z),Normal=Vector3.yAxis}
+   hit={Position=V(root.Position.X,leaf,root.Position.Z),Normal=leafNormal or Vector3.yAxis}
   end
   local gap=if hit then math.max(0,y-hit.Position.Y) else 30
   if planted then

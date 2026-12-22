@@ -1,67 +1,124 @@
-"""Bake top contacts from the island GLB. Run from the project root."""
+"""Bake exact, spatially indexed landing triangles from the island GLB.
+
+Run from the project root after editing the source geometry. Mesh coordinates
+are quantized to 16 bits, so edges and overlapping leaves retain their shape.
+"""
+import base64
 import json
-import math
 from pathlib import Path
 import struct
 
 data = Path("assets/Island-Props.glb").read_bytes()
 end = 20 + struct.unpack_from("<I", data, 12)[0]
 doc = json.loads(data[20:end])
+output = Path("src/ReplicatedStorage")
+species = {"Palm", "Olive", "Maple", "Shrub", "Parasol", "Flower", "Balloon", "Cloud"}
+grid_size = 12
 
 
 def read(index):
-    a = doc["accessors"][index]
-    view = doc["bufferViews"][a["bufferView"]]
-    start = end + 8 + view.get("byteOffset", 0) + a.get("byteOffset", 0)
-    fmt = {5126: "<fff", 5123: "<H", 5125: "<I"}[a["componentType"]]
+    accessor = doc["accessors"][index]
+    view = doc["bufferViews"][accessor["bufferView"]]
+    start = end + 8 + view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
+    fmt = {5126: "<fff", 5123: "<H", 5125: "<I"}[accessor["componentType"]]
     stride = view.get("byteStride", struct.calcsize(fmt))
-    return [struct.unpack_from(fmt, data, start + i * stride) for i in range(a["count"])]
+    return [struct.unpack_from(fmt, data, start + i * stride) for i in range(accessor["count"])]
 
 
-def bake(mesh, n):
-    vertices = []
-    heights = [0] * (n*n)
-    for prim in mesh["primitives"]:
-        vertices.extend(read(prim["attributes"]["POSITION"]))
+def pack_u16(values):
+    return base64.b64encode(struct.pack(f"<{len(values)}H", *values)).decode("ascii")
+
+
+def bake(mesh):
+    vertices = [
+        vertex for primitive in mesh["primitives"]
+        for vertex in read(primitive["attributes"]["POSITION"])
+    ]
     bounds = [(min(axis), max(axis)) for axis in zip(*vertices)]
 
-    def normalize(p):
-        x, y, z = [(v-lo)/(hi-lo) for v, (lo, hi) in zip(p, bounds)]
+    def normalize(point):
+        x, y, z = [(v-lo)/(hi-lo) for v, (lo, hi) in zip(point, bounds)]
         # Studio's GLB import rotates the mesh 180 degrees about Y.
         return 1-x, y, 1-z
 
-    base = [normalize(p) for p in vertices if normalize(p)[1] < .10]
+    base = [normalize(point) for point in vertices if normalize(point)[1] < .10]
     x0, _, z0 = [(min(col)+max(col))/2 for col in zip(*base)]
     diameter = min(max(col)-min(col) for col in zip(*[(x,z) for x,_,z in base]))
-    assert diameter > 0
-    for prim in mesh["primitives"]:
-        points = [normalize(p) for p in read(prim["attributes"]["POSITION"])]
-        ids = read(prim["indices"])
-        for i in range(0, len(ids), 3):
-            (a,b,c),(d,e,f),(g,h,k) = [points[j] for j, in ids[i:i+3]]
-            det = (d-a)*(k-c)-(g-a)*(f-c)
-            if abs(det) < 1e-10:
+    points = []
+    point_ids = {}
+    triangles = []
+    bins = [[] for _ in range(grid_size**2)]
+
+    def cell(v):
+        return min(grid_size-1, int(v*grid_size/65535))
+
+    for primitive in mesh["primitives"]:
+        coords = [
+            tuple(round(max(0, min(1, c))*65535) for c in normalize(point))
+            for point in read(primitive["attributes"]["POSITION"])
+        ]
+        indices = read(primitive["indices"])
+        for i in range(0, len(indices), 3):
+            a, b, c = [coords[j] for j, in indices[i:i+3]]
+            # A vertical triangle has no area in the XZ landing plane.
+            if (b[0]-a[0])*(c[2]-a[2]) == (c[0]-a[0])*(b[2]-a[2]):
                 continue
-            for row in range(int(min(c,f,k)*n), math.ceil(max(c,f,k)*n)):
-                z = (row+.5)/n-c
-                for col in range(int(min(a,d,g)*n), math.ceil(max(a,d,g)*n)):
-                    x = (col+.5)/n-a
-                    u = (x*(k-c)-z*(g-a))/det
-                    v = (z*(d-a)-x*(f-c))/det
-                    if min(u,v,1-u-v) >= -1e-8:
-                        y = b+u*(e-b)+v*(h-b)
-                        index = row*n+col
-                        heights[index] = max(heights[index], 1+round(254*y))
-    assert 240 <= max(heights) <= 255 and 0 in heights
-    print(mesh["name"], n, round(x0,2), round(z0,2), round(diameter,3))
-    return f'{{n={n}, x={x0-.5:.5f}, z={z0-.5:.5f}, width={diameter:.5f}, grid="{bytes(heights).hex()}"}}'
+            ids = []
+            for point in (a,b,c):
+                if point not in point_ids:
+                    point_ids[point] = len(points)
+                    points.append(point)
+                ids.append(point_ids[point])
+            index = len(triangles)
+            triangles.append(ids)
+            for z in range(cell(min(a[2], b[2], c[2])), cell(max(a[2], b[2], c[2]))+1):
+                for x in range(cell(min(a[0], b[0], c[0])), cell(max(a[0], b[0], c[0]))+1):
+                    bins[z*grid_size+x].append(index)
+    offsets = [0]
+    cells = []
+    for entries in bins:
+        cells.extend(entries)
+        offsets.append(len(cells))
+    assert len(points)<65536 and len(triangles)<65536 and len(cells)<65536
+    assert all(i < len(triangles) for i in cells)
+    return (
+        f'{{x={x0-.5:.5f}, z={z0-.5:.5f}, width={diameter:.5f}, n={grid_size}, '
+        f'points="{pack_u16([v for point in points for v in point])}", '
+        f'triangles="{pack_u16([v for triangle in triangles for v in triangle])}", '
+        f'offsets="{pack_u16(offsets)}", cells="{pack_u16(cells)}"}}'
+    )
 
 
-rows = ["-- Generated by tools/bake_trees.py. Zero means open air.", "return {"]
+groups = {kind: [] for kind in species}
 for mesh in doc["meshes"]:
-    name = mesh["name"]
-    resolution = dict(Palm=80, Olive=72, Maple=96, Shrub=32).get(name[:-2])
-    if resolution:
-        rows.append(f' {name} = {bake(mesh, resolution)},')
-assert len(rows) == 27
-Path("src/ReplicatedStorage/TreeData.luau").write_text("\n".join(rows+["}", ""]))
+    kind = mesh["name"].rstrip("0123456789")
+    if kind in groups:
+        groups[kind].append(f' {mesh["name"]} = {bake(mesh)},')
+
+header = "-- Generated by tools/bake_trees.py. Do not edit by hand.\n"
+modules = []
+for kind, rows in sorted(groups.items()):
+    assert rows, kind
+    chunks = []
+    chunk = []
+    for row in rows:
+        if chunk and sum(map(len, chunk)) + len(row) > 140000:
+            chunks.append(chunk)
+            chunk = []
+        chunk.append(row)
+    chunks.append(chunk)
+    for i, chunk in enumerate(chunks, 1):
+        name = f"Surface{kind}{i}"
+        modules.append(name)
+        path = output / f"{name}.luau"
+        path.write_text(header + "return {\n" + "\n".join(chunk) + "\n}\n")
+        print(name, len(chunk), path.stat().st_size)
+
+for kind in groups:
+    old = output / f"Surface{kind}.luau"
+    if old.exists():
+        old.unlink()
+(output/"TreeData.luau").write_text(header + """local data = {}\n"""
+    + "\n".join(f'for name, spec in pairs(require(script.Parent:WaitForChild("{name}"))) do data[name] = spec end'
+                for name in modules)
+    + "\nreturn data\n")
