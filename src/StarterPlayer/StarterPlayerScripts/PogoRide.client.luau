@@ -2,6 +2,7 @@ local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
 local RS=game:GetService("ReplicatedStorage")
 local player=Players.LocalPlayer
+local trees=require(RS:WaitForChild("TreeSurfaces"))
 local rig=require(RS:WaitForChild("AviRig"))
 local request=RS:WaitForChild("PogoUpgrade")
 local V=Vector3.new
@@ -235,25 +236,35 @@ local function mount(char)
  end
  local view=floorY+3.72
  local h=height()
- -- The humanoid can be supported by an edge beside the pogo tip.
  local takeoffY=0
- local probes={V(.55,0,0),V(-.55,0,0),V(0,0,.55),V(0,0,-.55),
-  V(.42,0,.42),V(.42,0,-.42),V(-.42,0,.42),V(-.42,0,-.42)}
- local function support(v)
-  local foot=root.Position.Y-clearance()
-  local hit=below(.15)
-  if hit and hit.Normal.Y>.32 and hit.Position.Y<=foot+.65 then return hit.Position.Y end
-  -- Only recover an edge after the body actually settles. A nearby
-  -- platform must never catch a descending jump above the ground.
-  if math.abs(v)>.55 then return nil end
-  -- FloorMaterial can stay set through the apex of a low hop.
-  -- Require a physical surface within reach of the spring.
-  local start=V(root.Position.X,foot+.45,root.Position.Z)
+ local previousFoot=floorY
+ local stuckTime=0
+ local probes={V(.13,0,0),V(-.13,0,0),V(0,0,.13),V(0,0,-.13)}
+ local function support(foot)
+  -- Only the rubber tip can start a bounce, never the rider's torso.
+  local start=V(root.Position.X,foot+.24,root.Position.Z)
+  local hit=workspace:Raycast(start,V(0,-.32,0),test)
+  if hit and hit.Normal.Y>.32 then return hit.Position.Y end
   for _,offset in probes do
-   local side=workspace:Raycast(start+offset,V(0,-.6,0),test)
-   if side and side.Normal.Y>.32 then return foot end
+   local side=workspace:Raycast(start+offset,V(0,-.32,0),test)
+   if side and side.Normal.Y>.32 then return side.Position.Y end
   end
-  return nil
+ end
+ local function slipOffEdge(dt,v,foot)
+  -- A wider, invisible avatar can rest on a lip outside the tip.
+  if math.abs(v)>.5 then stuckTime=0 return end
+  stuckTime+=dt
+  if stuckTime<.1 then return end
+  local start=V(root.Position.X,foot+.55,root.Position.Z)
+  for i=0,7 do
+   local offset=V(math.cos(i*math.pi/4),0,math.sin(i*math.pi/4))
+   local hit=workspace:Raycast(start+offset*.72,V(0,-.88,0),test)
+   if hit and hit.Normal.Y>.32 then
+    root:ApplyImpulse(-offset*root.AssemblyMass*4)
+    stuckTime=0
+    return
+   end
+  end
  end
  local aim=Vector3.zero
  local launch=nil
@@ -324,13 +335,27 @@ local function mount(char)
   if hum.Health<=0 or not root.Parent then return end
   if flight then flight+=dt end
   local v=root.AssemblyLinearVelocity.Y
+  local foot=root.Position.Y-clearance()
   local surface=nil
-  if loadTime or (v<3 and (not flight or flight>duration*.5)) then
-   surface=support(v)
+  local pinned=false
+  if v<=.5 and (not flight or flight>.045) then
+   surface=support(foot)
+   -- Sweep across the last step to catch thin leaves even at low FPS.
+   local ceiling=math.max(foot,previousFoot)+.045
+   local leaf=trees.top(root.Position,foot-.04,ceiling)
+   if leaf and (not surface or leaf>surface) then
+    surface=leaf
+    pinned=true
+    root.CFrame+=V(0,leaf-foot,0)
+    local speed=root.AssemblyLinearVelocity
+    root.AssemblyLinearVelocity=V(speed.X,0,speed.Z)
+    v=0
+   end
   end
-  -- Latch one contact. Roblox can briefly report Air while the controller
-  -- is settling on a surface. Do not rewind the compression when it does.
+  previousFoot=if pinned then surface else foot
+  if not surface then loadTime=nil end
   if surface then
+   stuckTime=0
    floorY=surface
    flight=nil
    launch=nil
@@ -354,6 +379,7 @@ local function mount(char)
      takeoffY=root.Position.Y
      hum:ChangeState(Enum.HumanoidStateType.Freefall)
      root:ApplyImpulse(Vector3.yAxis*root.AssemblyMass*(4*h/duration-v))
+     pinned=false
      flight=0
      loadTime=nil
     end
@@ -365,8 +391,10 @@ local function mount(char)
    -- Stop tracking the original arc if a ceiling interrupts ascent.
    local t=flight/duration
    local desired=4*h/duration*(1-2*t)
-   if desired>1 and v<-.5 and workspace:Raycast(root.Position,V(0,3.2,0),test) then
-    flight=duration
+   if desired>1 and flight>.045 and v<.5 then
+    -- The solver stopped the rider. Never keep pushing into a ceiling.
+    flight=nil
+    launch=nil
    else
     -- Correct small differences from the humanoid floor solver only on Y.
     local miss=takeoffY+4*h*t*(1-t)-root.Position.Y
@@ -376,9 +404,12 @@ local function mount(char)
     end
    end
   else
-   loadTime=nil
+   flight=nil
+   launch=nil
+   slipOffEdge(dt,v,foot)
   end
-  lift.Force=if flight and flight<duration then Vector3.yAxis*root.AssemblyMass*(workspace.Gravity-gravity) else Vector3.zero
+  lift.Force=if pinned then Vector3.yAxis*root.AssemblyMass*workspace.Gravity
+   elseif flight and flight<duration then Vector3.yAxis*root.AssemblyMass*(workspace.Gravity-gravity) else Vector3.zero
  end
  -- Roblox already orbits on Left/Right. Follow that heading once per
  -- frame, including the last camera update before the key was released.
@@ -393,6 +424,10 @@ local function mount(char)
   end
   local hit=below(25)
   local y=root.Position.Y-clearance()
+  local leaf=trees.top(root.Position,y-25,y+.05)
+  if leaf and (not hit or leaf>hit.Position.Y) then
+   hit={Position=V(root.Position.X,leaf,root.Position.Z),Normal=Vector3.yAxis}
+  end
   local gap=if hit then math.max(0,y-hit.Position.Y) else 30
   if loadTime then y=floorY elseif hit and math.abs(y-hit.Position.Y)<.065 then y=hit.Position.Y end
   shade(hit,gap)

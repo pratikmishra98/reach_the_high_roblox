@@ -1,6 +1,7 @@
 -- Solo prototype. Energy and upgrades last for the current session, across respawns.
 local Players=game:GetService("Players")
 local RS=game:GetService("ReplicatedStorage")
+local trees=require(RS:WaitForChild("TreeSurfaces"))
 local Run=game:GetService("RunService")
 local display=workspace:FindFirstChild("AviPogoPreview")
 if display then display:Destroy() end
@@ -36,7 +37,9 @@ local function setup(player)
    local clearance=root.Size.Y/2+h.HipHeight
    if h.RigType==Enum.HumanoidRigType.R6 then clearance+=char["Left Leg"].Size.Y end
    local hit=workspace:Raycast(root.Position,Vector3.new(0,-clearance-.18,0),ground)
-   if hit and hit.Normal.Y>.55 then
+   local foot=y-clearance
+   if (hit and hit.Normal.Y>.32 and math.abs(hit.Position.Y-foot)<.2)
+    or trees.top(root.Position,foot-.18,foot+.18) then
     if origin and peak-origin>.78 then
      player:SetAttribute("Energy",player:GetAttribute("Energy")+1)
     end

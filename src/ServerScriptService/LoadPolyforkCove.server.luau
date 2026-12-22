@@ -1,5 +1,6 @@
 -- Stage the complete level before swapping out the saved Studio preview.
 local storage = game:GetService("ServerStorage")
+local trees = require(game:GetService("ReplicatedStorage"):WaitForChild("TreeSurfaces"))
 local models = storage:WaitForChild("IslandModels")
 local layout = require(storage:WaitForChild("IslandLayout"))
 local scene = Instance.new("Folder")
@@ -32,6 +33,7 @@ for _, item in ipairs(layout) do
     part.CanQuery = item.solid
     part.CanTouch = false
     part.CastShadow = item.shadow
+    trees.prepare(part)
     part.Parent = scene
 end
 assert(#scene:GetChildren() > 0, "Empty island layout")

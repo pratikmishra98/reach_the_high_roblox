@@ -17,6 +17,8 @@
     "ReplicatedStorage": {
       "$className": "ReplicatedStorage",
       "$ignoreUnknownInstances": true,
+      "TreeData": { "$path": "src/ReplicatedStorage/TreeData.luau" },
+      "TreeSurfaces": { "$path": "src/ReplicatedStorage/TreeSurfaces.luau" },
       "AviRig": { "$path": "src/ReplicatedStorage/AviRig.luau" }
     },
     "StarterPlayer": {
