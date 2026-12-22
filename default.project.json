@@ -6,7 +6,12 @@
     "ServerStorage": {
       "$className": "ServerStorage",
       "$ignoreUnknownInstances": true,
-      "IslandLayout": { "$path": "levels/Island.luau" }
+      "IslandLayout": { "$path": "levels/Island.luau" },
+      "IslandModels": {
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true,
+        "FarmTower": { "$path": "assets/FarmTower.rbxm" }
+      }
     },
     "ServerScriptService": {
       "$className": "ServerScriptService",

@@ -13,6 +13,14 @@ for _, item in ipairs(layout) do
     local part = source:Clone()
     part.Name = item.name
     part:SetAttribute("IslandTemplate", item.template)
+    local attachments = {}
+    for _, child in part:GetDescendants() do
+        if child:IsA("BasePart") then
+            table.insert(attachments, {
+                part=child, relative=part.CFrame:ToObjectSpace(child.CFrame), size=child.Size
+            })
+        end
+    end
     part.Anchored = true
     part.Size = item.size
     part.CFrame = CFrame.new(item.position) * CFrame.Angles(0, math.rad(item.yaw), 0)
@@ -33,6 +41,17 @@ for _, item in ipairs(layout) do
     part.CanQuery = item.solid
     part.CanTouch = false
     part.CastShadow = item.shadow
+    -- Some props have dedicated glazing or other attached mesh parts.
+    -- Keep their original relative transforms when the parent is placed.
+    local scale = part.Size/source.Size
+    for _, attachment in attachments do
+        local child = attachment.part
+        child.Size = attachment.size*scale
+        child.CFrame = part.CFrame * CFrame.new(attachment.relative.Position*scale) * attachment.relative.Rotation
+        child.Anchored = true
+        child.CanCollide = item.solid and child.CanCollide
+        child.CanTouch = false
+    end
     trees.prepare(part)
     part.Parent = scene
 end

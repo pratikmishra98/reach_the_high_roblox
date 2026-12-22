@@ -1,7 +1,7 @@
 -- One independently loaded color map per reusable mesh type.
 local content = game:GetService("ContentProvider")
 local textures = {
-    Beacon = "rbxassetid://112901664621250",
+    FarmTower = "rbxassetid://112707685871571",
     Cottage = "rbxassetid://83932223750469",
     Picnic = "rbxassetid://121692677829734",
     Parasol = "rbxassetid://100897773178299",
@@ -18,7 +18,7 @@ local textures = {
 }
 local colors = {
     Meadow = "84C65B", Beach = "F4D593", Lagoon = "21BDE1", Cloud = "F7FBFF",
-    Cottage = "C86950", Beacon = "E57754", Picnic = "B87542", Boat = "AF703C",
+    Cottage = "C86950", FarmTower = "DDE3E9", Picnic = "B87542", Boat = "AF703C",
     Palm = "70AC44", Maple = "48944A", Olive = "628F42", Shrub = "27834A",
     Flower = "F26587", Pool = "65AFC4", Balloon = "E45443",
     Chair = "EDC288", Parasol = "FFAB44", Ball = "F8754C",

@@ -18,6 +18,8 @@ Edit [levels/Island.luau](levels/Island.luau) and start a fresh playtest. Each r
 
 The server builds the level from ServerStorage.IslandModels before replacing the Workspace preview during Play. In Edit mode select a mesh in the Workspace folder to move it individually. A changed transform or size takes precedence over its corresponding script value during Play. Return the object to its LayoutCFrame or LayoutSize attribute to clear that override. Studio drags are saved in the place and do not rewrite the Luau file. The original grouped scene is in ServerStorage.IslandBackup. The old installer in src/ServerStorage is historical and excluded from sync.
 
+The Vertical Farm Tower replaces the lighthouse at the original coordinates. Its [Studio model](assets/FarmTower.rbxm) is synced into IslandModels by Rojo, with a solid tower mesh, tinted glass and roof-floor colliders. The [original mesh](assets/VerticalFarmTower-source.glb), [prepared GLB](assets/VerticalFarmTower.glb) and [palette](assets/textures/VerticalFarmTower.png) are saved in the repository. Roblox model asset 72847261663860 is the original import package. The lighthouse is retained in ServerStorage as a backup.
+
 ## Collision checks
 
 Run [check_pogo.luau](tools/check_pogo.luau) in the Studio client command bar during a fresh solo playtest. It moves the rider through eight landing cases and a frame-by-frame spring check and restores the starting position. Keep movement and charge controls released during the checks. The test is excluded from the game. Run [check_prop_edges.luau](tools/check_prop_edges.luau) to check multiple landing positions per prop. Set its optional name pattern to run a smaller batch.

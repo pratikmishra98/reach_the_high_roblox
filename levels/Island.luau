@@ -8,7 +8,7 @@ return {
  prop("Lagoon", "Lagoon", V(-1,-0.7,6), V(680,0.5,680), -90, false, false),
  prop("Beach", "Beach", V(-1,-0.1,6), V(137,0.92,126), -90, true, true),
  prop("Meadow", "Meadow", V(-1,0.53,6), V(104,0.54,98), -90, true, true),
- prop("Beacon", "Beacon", V(-33,14.66,-8), V(18.4866,28,18.4866), -90, true, true),
+ prop("FarmTower", "FarmTower", V(-33,14.66,-8), V(16.592593,28,16.592593), -90, true, true),
  prop("Cottage", "Cottage", V(-28.0064,8.68,22.0031), V(17.5555,16,17.1806), -90, true, true),
  prop("Picnic", "Picnic", V(-15,2.075,26), V(7.68,2.55,7.4528), -90, true, true),
  prop("Parasol01", "Parasol01", V(12,4.8,-23), V(9.0683,8,9.0683), -90, true, true),

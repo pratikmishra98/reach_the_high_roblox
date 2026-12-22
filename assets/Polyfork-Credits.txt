@@ -19,3 +19,4 @@ Summit Cloud Bank by Polyfork (https://polyfork.dev/asset/summit-cloud-bank-c93c
 Picnic-table by Polyfork (https://polyfork.dev/asset/picnic-table-4ee33a), CC BY 4.0
 Rock Pool by Polyfork (https://polyfork.dev/asset/rock-pool-937f01), CC BY 4.0
 Cove Water Blob by Polyfork (https://polyfork.dev/asset/cove-water-blob-1e44bb), CC BY 4.0
+Vertical Farm Tower by Polyfork (https://polyfork.dev/asset/vertical-farm-tower-77d887), CC BY 4.0; vertex colors baked into a texture, translucent glazing separated, static model.
