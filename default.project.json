@@ -25,6 +25,7 @@
       "StarterPlayerScripts": {
         "$className": "StarterPlayerScripts",
         "$ignoreUnknownInstances": true,
+        "IslandColors": { "$path": "src/StarterPlayer/StarterPlayerScripts/IslandColors.client.luau" },
         "PogoRide": { "$path": "src/StarterPlayer/StarterPlayerScripts/PogoRide.client.luau" }
       }
     }

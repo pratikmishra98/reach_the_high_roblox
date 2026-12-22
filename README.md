@@ -12,7 +12,7 @@ Holding during flight loads the next jump. On landing, Avi stays compressed unti
 
 ## Editing the island
 
-Open [jump.rbxl](places/jump.rbxl) in Studio. From the repository root, run `rojo serve` and connect the Rojo plugin to localhost on port 34872. The project maps the four active gameplay scripts and the island layout. The saved place supplies the meshes, lighting, spawn and other Studio settings. A standalone Rojo build contains only the mapped scripts.
+Open [jump.rbxl](places/jump.rbxl) in Studio. From the repository root, run `rojo serve` and connect the Rojo plugin to localhost on port 34872. The project maps the five active gameplay scripts and the island layout. The saved place supplies the meshes, lighting, spawn and other Studio settings. A standalone Rojo build contains only the mapped scripts.
 
 Edit [levels/Island.luau](levels/Island.luau) and start a fresh playtest. Each row gives an object name, reusable template name, world position, dimensions, yaw, collision and shadow settings. Change the first vector to move a prop. To add a second instance, copy its row and give the first field a new name. Keep the template name unchanged.
 
