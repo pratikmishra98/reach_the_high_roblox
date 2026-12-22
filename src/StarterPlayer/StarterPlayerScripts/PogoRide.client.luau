@@ -237,47 +237,75 @@ local function mount(char)
  local view=floorY+3.72
  local h=height()
  local takeoffY=0
- local previousFoot=floorY
+ local previousTip=root.Position-Vector3.yAxis*clearance()
+ local planted=nil
  local stuckTime=0
- local probes={V(.13,0,0),V(-.13,0,0),V(0,0,.13),V(0,0,-.13)}
- local function support(foot)
-  -- Only the rubber tip can start a bounce, never the rider's torso.
-  local start=V(root.Position.X,foot+.24,root.Position.Z)
-  local hit=workspace:Raycast(start,V(0,-.32,0),test)
-  if hit and hit.Normal.Y>.32 then return hit.Position.Y end
-  for _,offset in probes do
-   local side=workspace:Raycast(start+offset,V(0,-.32,0),test)
-   if side and side.Normal.Y>.32 then return side.Position.Y end
+ local up=Vector3.yAxis
+
+ -- Search the actual path of the spring, including horizontal travel.
+ -- Sampling only the end of a frame skips narrow leaves while steering.
+ local function crossLeaves(from,to)
+  local delta=to-from
+  if delta.Y>.01 or delta.Magnitude>10 then return nil end
+  local steps=math.clamp(math.ceil(V(delta.X,0,delta.Z).Magnitude/.10),1,16)
+  local start=from
+  for i=1,steps do
+   local finish=from:Lerp(to,i/steps)
+   local y,tree=trees.top(finish,finish.Y-.025,start.Y+.025)
+   if y then return V(finish.X,y,finish.Z),tree end
+   start=finish
   end
  end
- local function slipOffEdge(dt,v,foot)
-  -- A wider, invisible avatar can rest on a lip outside the tip.
-  if math.abs(v)>.5 then stuckTime=0 return end
-  stuckTime+=dt
-  if stuckTime<.1 then return end
-  local start=V(root.Position.X,foot+.55,root.Position.Z)
-  for i=0,7 do
-   local offset=V(math.cos(i*math.pi/4),0,math.sin(i*math.pi/4))
-   local hit=workspace:Raycast(start+offset*.72,V(0,-.88,0),test)
-   if hit and hit.Normal.Y>.32 then
-    root:ApplyImpulse(-offset*root.AssemblyMass*4)
-    stuckTime=0
-    return
+
+ local function floorHit(tip,above,belowTip)
+  local hit=workspace:Raycast(tip+up*above,-up*(above+belowTip),test)
+  if hit and hit.Normal.Y>.32 then return hit end
+ end
+
+ -- Roblox can rest a wide, hidden torso on a lip with air below the tip.
+ -- Only settle onto close edges after verifying a real contact point.
+ -- Farther out, clear the lip instead of awarding a jump in empty space.
+ local function resolveEdge(tip)
+  local near=floorHit(tip,.5,.55)
+  if near then return near end
+  local away=Vector3.zero
+  for _,radius in ipairs({.18,.38,.72,1.15}) do
+   for i=0,11 do
+    local angle=i*math.pi/6
+    local dir=V(math.cos(angle),0,math.sin(angle))
+    local hit=floorHit(tip+dir*radius,.72,.76)
+    if hit then
+     if radius<=.38 and not workspace:Raycast(root.Position,dir*radius,test) then
+      return hit
+     end
+     away-=dir
+    end
+   end
+   if away.Magnitude>.1 then break end
+  end
+  if away.Magnitude>.1 then
+   local shift=away.Unit*.45
+   if not workspace:Blockcast(root.CFrame,V(1.4,2.6,.9),shift,test) then
+    root.CFrame+=shift
+    hum:ChangeState(Enum.HumanoidStateType.Freefall)
    end
   end
+  return nil
  end
  local aim=Vector3.zero
  local launch=nil
+ local manualDirection=Vector3.zero
  local function control()
   if hum.Health<=0 then cancel() return end
   local manual=hum.MoveDirection
+  manualDirection=manual
   if owner then
    aim=direction(camera,manual)
    stick=aim
   elseif pending then
    aim=pending.aim
   end
-  if loadTime and (owner or pending) then
+  if planted or (loadTime and (owner or pending)) then
    hum:Move(Vector3.zero,false)
   elseif launch and flight then
    if manual.Magnitude>.08 and flight>.10 then
@@ -335,42 +363,76 @@ local function mount(char)
   if hum.Health<=0 or not root.Parent then return end
   if flight then flight+=dt end
   local v=root.AssemblyLinearVelocity.Y
-  local foot=root.Position.Y-clearance()
+  local tip=root.Position-up*clearance()
   local surface=nil
-  local pinned=false
-  if v<=.5 and (not flight or flight>.045) then
-   surface=support(foot)
-   -- Sweep across the last step to catch thin leaves even at low FPS.
-   local ceiling=math.max(foot,previousFoot)+.045
-   local leaf=trees.top(root.Position,foot-.04,ceiling)
-   if leaf and (not surface or leaf>surface) then
-    surface=leaf
-    pinned=true
-    root.CFrame+=V(0,leaf-foot,0)
-    local speed=root.AssemblyLinearVelocity
-    root.AssemblyLinearVelocity=V(speed.X,0,speed.Z)
-    v=0
-   end
+  -- Compression is a single contact, not a new landing every frame.
+  if planted and ((tip-planted.point).Magnitude>1.5
+   or not planted.part:IsDescendantOf(workspace)) then
+   planted=nil
+   loadTime=nil
   end
-  previousFoot=if pinned then surface else foot
+  if planted then
+   surface=planted.point.Y
+  elseif v<=.5 and (not flight or flight>.045) then
+   local hit=floorHit(tip,.24,.08)
+   local leaf,tree=crossLeaves(previousTip,tip)
+   if leaf and (not hit or leaf.Y>hit.Position.Y) then
+    planted={point=leaf,part=tree,leaf=true}
+    surface=leaf.Y
+   else
+    local recovered=false
+    if not hit and math.abs(v)<.55 and hum.FloorMaterial~=Enum.Material.Air
+     and (not flight or flight>=duration*.8) then
+     stuckTime+=dt
+     if stuckTime>=.05 then
+      hit=resolveEdge(tip)
+      recovered=hit~=nil
+      stuckTime=0
+     end
+    else
+     stuckTime=0
+    end
+    if hit then
+     surface=hit.Position.Y
+     -- Keep free movement on the meadow and beach. Plant the tip on
+     -- props so it cannot slide off a sloped roof during compression.
+     if recovered or owner or pending or (hit.Instance.Name~="Meadow" and hit.Instance.Name~="Beach") then
+      planted={point=hit.Position,part=hit.Instance}
+     end
+    end
+   end
+  else
+   stuckTime=0
+  end
+  previousTip=tip
   if not surface then loadTime=nil end
   if surface then
    stuckTime=0
    floorY=surface
    flight=nil
    launch=nil
+   if planted then
+    local shift=planted.point-tip
+    if shift.Magnitude>.001 then root.CFrame+=shift end
+    root.AssemblyLinearVelocity=Vector3.zero
+    previousTip=planted.point
+    v=0
+   end
    if active then
     loadTime=(loadTime or 0)+dt
     if loadTime>=contact and not owner then
      local power=if pending then pending.power else 0
      if pending then
       launch=pending.aim
-      hum:Move(launch,false)
-      local velocity=root.AssemblyLinearVelocity
-      local target=launch*hum.WalkSpeed
-      root:ApplyImpulse(V(target.X-velocity.X,0,target.Z-velocity.Z)*root.AssemblyMass)
       pending=nil
       charge=0
+     end
+     if launch or planted then
+      local direction=launch or manualDirection
+      hum:Move(direction,false)
+      local velocity=root.AssemblyLinearVelocity
+      local target=direction*hum.WalkSpeed
+      root:ApplyImpulse(V(target.X-velocity.X,0,target.Z-velocity.Z)*root.AssemblyMass)
      end
      local bonus=altitudeBonus(power)
      h=height()+power*4.5+bonus*4.5
@@ -379,7 +441,7 @@ local function mount(char)
      takeoffY=root.Position.Y
      hum:ChangeState(Enum.HumanoidStateType.Freefall)
      root:ApplyImpulse(Vector3.yAxis*root.AssemblyMass*(4*h/duration-v))
-     pinned=false
+     planted=nil
      flight=0
      loadTime=nil
     end
@@ -406,9 +468,8 @@ local function mount(char)
   else
    flight=nil
    launch=nil
-   slipOffEdge(dt,v,foot)
   end
-  lift.Force=if pinned then Vector3.yAxis*root.AssemblyMass*workspace.Gravity
+  lift.Force=if planted and planted.leaf then Vector3.yAxis*root.AssemblyMass*workspace.Gravity
    elseif flight and flight<duration then Vector3.yAxis*root.AssemblyMass*(workspace.Gravity-gravity) else Vector3.zero
  end
  -- Roblox already orbits on Left/Right. Follow that heading once per
@@ -429,7 +490,7 @@ local function mount(char)
    hit={Position=V(root.Position.X,leaf,root.Position.Z),Normal=Vector3.yAxis}
   end
   local gap=if hit then math.max(0,y-hit.Position.Y) else 30
-  if loadTime then y=floorY elseif hit and math.abs(y-hit.Position.Y)<.065 then y=hit.Position.Y end
+  if planted then y=planted.point.Y elseif loadTime then y=floorY elseif hit and math.abs(y-hit.Position.Y)<.065 then y=hit.Position.Y end
   shade(hit,gap)
   -- Retiming the Blender tracks from actual flight and contact prevents
   -- animation drift when the next platform has a different height.
@@ -458,7 +519,8 @@ local function mount(char)
   wasTurning=turning
   bend+=(move.Magnitude*.092-bend)*(1-math.exp(-9*dt))
   bank+=(math.clamp(turn,-1,1)*.084-bank)*(1-math.exp(-11*dt))
-  local tip=CFrame.new(root.Position.X,y,root.Position.Z)*CFrame.Angles(0,yaw,0)
+  local pivot=if planted then planted.point else V(root.Position.X,y,root.Position.Z)
+  local tip=CFrame.new(pivot)*CFrame.Angles(0,yaw,0)
   pose(tip,phase,bend,bank,os.clock()%3.65<.095,weight)
   -- Frame the whole starting bounce. Only track the portion of taller
   -- jumps that would leave the viewport. Keep normal orbit and zoom.

@@ -12,11 +12,17 @@ Holding during flight loads the next jump. On landing, Avi stays compressed unti
 
 ## Editing the island
 
-Open [jump.rbxl](places/jump.rbxl) in Studio. From the repository root, run `rojo serve` and connect the Rojo plugin to localhost on port 34872. The project maps the five active gameplay scripts and the island layout. The saved place supplies the meshes, lighting, spawn and other Studio settings. A standalone Rojo build contains only the mapped scripts.
+Open [jump.rbxl](places/jump.rbxl) in Studio. From the repository root, run `rojo serve` and connect the Rojo plugin to localhost on port 34872. The project maps the active gameplay scripts and tree contact data and the island layout. The saved place supplies the meshes, lighting, spawn and other Studio settings. A standalone Rojo build contains only the mapped scripts.
 
 Edit [levels/Island.luau](levels/Island.luau) and start a fresh playtest. Each row gives an object name, reusable template name, world position, dimensions, yaw, collision and shadow settings. Change the first vector to move a prop. To add a second instance, copy its row and give the first field a new name. Keep the template name unchanged.
 
 The server builds the level from ServerStorage.IslandModels before replacing the Workspace preview during Play. In Edit mode select a mesh in the Workspace folder to move it individually. A changed transform or size takes precedence over its corresponding script value during Play. Return the object to its LayoutCFrame or LayoutSize attribute to clear that override. Studio drags are saved in the place and do not rewrite the Luau file. The original grouped scene is in ServerStorage.IslandBackup. The old installer in src/ServerStorage is historical and excluded from sync.
+
+## Collision checks
+
+Run [check_pogo.luau](tools/check_pogo.luau) in the Studio client command bar during a fresh solo playtest. It moves the rider through seven landing cases and restores the starting position. Keep movement and charge controls released during the checks. The test is excluded from the game.
+
+The tree contact grids come from the separated meshes. Run `python3 tools/bake_trees.py` after replacing the tree geometry in the source GLB. Moving, scaling or turning a tree around the vertical axis does not require a rebake.
 
 ## Saving changes
 

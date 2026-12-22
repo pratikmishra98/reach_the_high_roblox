@@ -28,7 +28,7 @@ end
 
 local collection = game:GetService("CollectionService")
 function trees.top(position, low, high)
-    local best
+    local best, tree
     for _,part in ipairs(collection:GetTagged(tag)) do
         if not part:IsDescendantOf(workspace) then continue end
         local size = part.Size
@@ -45,8 +45,8 @@ function trees.top(position, low, high)
         local value = tonumber(spec.grid:sub(index,index+1),16)
         if value==0 then continue end
         local y = center.Y+size.Y*((value-1)/254-.5)
-        if y>=low and y<=high and (not best or y>best) then best=y end
+        if y>=low and y<=high and (not best or y>best) then best,tree=y,part end
     end
-    return best
+    return best,tree
 end
 return trees
