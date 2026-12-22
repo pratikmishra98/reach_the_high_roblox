@@ -16,10 +16,10 @@ Open [jump.rbxl](places/jump.rbxl) in Studio. From the repository root, run `roj
 
 Edit [levels/Island.luau](levels/Island.luau) and start a fresh playtest. Each row gives an object name, reusable template name, world position, dimensions, yaw, collision and shadow settings. Change the first vector to move a prop. To add a second instance, copy its row and give the first field a new name. Keep the template name unchanged.
 
-The server builds the level from ServerStorage.IslandModels before replacing the Workspace preview during Play. Dragging a preview object in Edit mode does not change the layout. The original grouped scene is in ServerStorage.IslandBackup. The old installer in src/ServerStorage is historical and excluded from sync.
+The server builds the level from ServerStorage.IslandModels before replacing the Workspace preview during Play. In Edit mode select a mesh in the Workspace folder to move it individually. A changed transform or size takes precedence over its corresponding script value during Play. Return the object to its LayoutCFrame or LayoutSize attribute to clear that override. Studio drags are saved in the place and do not rewrite the Luau file. The original grouped scene is in ServerStorage.IslandBackup. The old installer in src/ServerStorage is historical and excluded from sync.
 
 ## Saving changes
 
 Commit script and layout edits directly. When changing Studio-only assets or refreshing the standalone snapshot, download a copy into places/jump.rbxl and commit it as well. Rojo sync and Git pushes do not publish the experience.
 
-The original Blender projects and the separated [prop meshes](assets/Island-Props.glb) are in assets. The import package (76157257259681) stays in ServerStorage. The templates use corrected transforms, collision and the existing palette. Reimporting the raw package does not recreate those adjustments. See [asset credits](assets/Polyfork-Credits.txt).
+The original Blender projects and the separated [prop meshes](assets/Island-Props.glb) are in assets. The import package (76157257259681) stays in ServerStorage. The templates use corrected transforms, collision and individual [color maps](assets/textures) for 14 prop types. Grass, water, sand and clouds use native colors. Reimporting the raw package does not recreate those adjustments. See [asset credits](assets/Polyfork-Credits.txt).

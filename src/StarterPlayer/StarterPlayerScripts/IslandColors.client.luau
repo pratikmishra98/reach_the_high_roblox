@@ -1,61 +1,78 @@
--- Keep the island readable while the shared palette streams in.
--- Only touch the known palette. Avi and unrelated models keep their materials.
+-- One independently loaded color map per reusable mesh type.
 local content = game:GetService("ContentProvider")
-local palette = "rbxassetid://75917776676851"
-local terrain = {Meadow = "84C65B", Beach = "F4D593", Lagoon = "21BDE1"}
-local fallback = {
+local textures = {
+    Beacon = "rbxassetid://112901664621250",
+    Cottage = "rbxassetid://83932223750469",
+    Picnic = "rbxassetid://121692677829734",
+    Parasol = "rbxassetid://121681578267731",
+    Chair = "rbxassetid://122690547212665",
+    Ball = "rbxassetid://125794665446297",
+    Boat = "rbxassetid://125849485119585",
+    Palm = "rbxassetid://90533411069360",
+    Maple = "rbxassetid://92498418356793",
+    Olive = "rbxassetid://79108294052028",
+    Shrub = "rbxassetid://74549965730293",
+    Flower = "rbxassetid://103689494749198",
+    Pool = "rbxassetid://135545735394548",
+    Balloon = "rbxassetid://70772379092186",
+}
+local colors = {
+    Meadow = "84C65B", Beach = "F4D593", Lagoon = "21BDE1", Cloud = "F7FBFF",
     Cottage = "C86950", Beacon = "E57754", Picnic = "B87542", Boat = "AF703C",
     Palm = "70AC44", Maple = "48944A", Olive = "628F42", Shrub = "27834A",
-    Flower = "F26587", Pool = "65AFC4", Cloud = "F7FBFF", Balloon = "E45443",
+    Flower = "F26587", Pool = "65AFC4", Balloon = "E45443",
     Chair = "EDC288", Parasol = "FFAB44", Ball = "F8754C",
 }
-local ready = false
-local waiting = {}
-local function restore(part, tint)
-    part.Color = tint
-    part.TextureID = palette
+local island = workspace:WaitForChild("Polyfork Cove")
+local requests = {}
+local function resolve(url, state)
+    if content:GetAssetFetchStatus(url) ~= Enum.AssetFetchStatus.Success then return end
+    state.ready = true
+    for part, tint in state.waiting do
+        if part:IsDescendantOf(island) then
+            part.Color = tint
+            part.TextureID = url
+        end
+    end
+    table.clear(state.waiting)
 end
 
 local function prepare(part)
-    if not part:IsA("MeshPart") or part.TextureID ~= palette then return end
-    local key = part.Name:gsub("%d+$", "")
-    local color = terrain[key] or fallback[key]
-    if not color then return end
+    if not part:IsA("MeshPart") then return end
+    local key = (part:GetAttribute("IslandTemplate") or part.Name):gsub("%d+$", "")
+    if not colors[key] then return end
     local appearance = part:FindFirstChildOfClass("SurfaceAppearance")
-    local tint = part.Color
-    if appearance then
-        tint = appearance.Color
-        appearance:Destroy()
+    local tint = part:GetAttribute("IslandTint") or (appearance and appearance.Color) or part.Color
+    if appearance then appearance:Destroy() end
+    local url = textures[key]
+    local state = url and requests[url]
+    if state and state.ready then
+        part.TextureID = url
+        part.Color = tint
+        return
     end
-    -- Broad surfaces use native colors even at the lowest texture quality.
-    if not terrain[key] and ready then
-        restore(part, tint)
-    else
-        part.TextureID = ""
-        part.Color = Color3.fromHex(color)
-        if not terrain[key] then waiting[part] = tint end
+    part.TextureID = ""
+    part.Color = Color3.fromHex(colors[key])
+    if not url then return end
+    if state then
+        state.waiting[part] = tint
+        return
     end
+    state = {waiting = {[part] = tint}}
+    requests[url] = state
+    content:GetAssetFetchStatusChangedSignal(url):Connect(function() resolve(url, state) end)
+    task.spawn(function()
+        for _, seconds in {0, 3, 12} do
+            task.wait(seconds)
+            if state.ready then return end
+            pcall(function() content:PreloadAsync({url}) end)
+            resolve(url, state)
+        end
+    end)
 end
 
-local island = workspace:WaitForChild("Polyfork Cove")
 island.DescendantAdded:Connect(prepare)
-island.DescendantRemoving:Connect(function(part) waiting[part] = nil end)
+island.DescendantRemoving:Connect(function(part)
+    for _, state in requests do state.waiting[part] = nil end
+end)
 for _, part in island:GetDescendants() do prepare(part) end
-
-local function loaded()
-    if ready or content:GetAssetFetchStatus(palette) ~= Enum.AssetFetchStatus.Success then return end
-    ready = true
-    for part, tint in waiting do
-        if part:IsDescendantOf(island) then restore(part, tint) end
-    end
-    table.clear(waiting)
-end
-content:GetAssetFetchStatusChangedSignal(palette):Connect(loaded)
-loaded()
-for _, delaySeconds in {0, 3, 12} do
-    if ready then break end
-    task.wait(delaySeconds)
-    if ready then break end
-    pcall(function() content:PreloadAsync({palette}) end)
-    loaded()
-end
