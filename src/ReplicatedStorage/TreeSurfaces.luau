@@ -1,11 +1,10 @@
--- The same mesh triangles are used for landing and contact shadows.
+-- Exact mesh triangles refine spring contact on solid island props.
 local data = require(script.Parent:WaitForChild("TreeData"))
 local collection = game:GetService("CollectionService")
 local tag = "PogoCanopy"
 local surfaces = {}
 local V = Vector3.new
 local half = V(.5,.5,.5)
-local trunkHeight = {Palm=.78, Maple=.38, Olive=.32, Shrub=.28, Parasol=.76}
 local decoded = {}
 
 -- A compact buffer avoids creating thousands of separate collision parts.
@@ -47,30 +46,12 @@ local function geometry(spec)
 end
 
 function surfaces.prepare(part)
-    local template = part:GetAttribute("IslandTemplate")
-    local spec = data[template]
+    local spec = data[part:GetAttribute("IslandTemplate")]
     if not spec or not part.CanCollide then return end
-    part.CanCollide = false
-    part.CanQuery = false
+    -- The mesh stays physically solid from every direction. Triangle data
+    -- supplements the spring's landing check, rather than replacing collision.
+    part.CanQuery = true
     part:AddTag(tag)
-    local species = template:gsub("%d+$","")
-    local fraction = trunkHeight[species]
-    if not fraction then return end
-    -- Wood and the umbrella pole remain solid obstacles beneath the canopy.
-    local size = part.Size
-    local height = size.Y*fraction
-    local diameter = math.max(.06,math.min(size.X,size.Z)*spec.width*(if species=="Palm" then .82 else .55))
-    local trunk = Instance.new("Part")
-    trunk.Name = "Trunk"
-    trunk.Shape = Enum.PartType.Cylinder
-    trunk.Size = V(height,diameter,diameter)
-    trunk.CFrame = part.CFrame*CFrame.new(size.X*spec.x,(height-size.Y)/2,size.Z*spec.z)
-        * CFrame.Angles(0,0,math.pi/2)
-    trunk.Anchored = true
-    trunk.CanTouch = false
-    trunk.Transparency = 1
-    trunk.CastShadow = false
-    trunk.Parent = part
 end
 
 local function localPoint(part,world)

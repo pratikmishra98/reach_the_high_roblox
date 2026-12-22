@@ -22,7 +22,7 @@ The server builds the level from ServerStorage.IslandModels before replacing the
 
 Run [check_pogo.luau](tools/check_pogo.luau) in the Studio client command bar during a fresh solo playtest. It moves the rider through eight landing cases and a frame-by-frame spring check and restores the starting position. Keep movement and charge controls released during the checks. The test is excluded from the game. Run [check_prop_edges.luau](tools/check_prop_edges.luau) to check multiple landing positions per prop. Set its optional name pattern to run a smaller batch.
 
-The one-way landing geometry for foliage, flowers, the parasol, balloons and clouds comes from spatially indexed triangles in the separated meshes. Tree trunks and the umbrella pole retain physical colliders. Other props use their Roblox collision shapes. Run `python3 tools/bake_trees.py` after replacing any of these meshes in the source GLB, and update the Rojo mapping if the generated module list changes. Moving, rotating or scaling an existing prop requires no rebake.
+Every island prop except the lagoon has solid Roblox collision, including the foliage, flowers, parasol, balloons and clouds. The spatially indexed mesh triangles refine the spring contact on those irregular surfaces. The replicated rider has physical parts approximating the visible pad, spring, body and head. Run [prepare_solid_props.luau](tools/prepare_solid_props.luau) in Studio Edit mode after importing new island meshes to select precise collision fidelity. Run `python3 tools/bake_trees.py` after replacing any of these meshes in the source GLB, and update the Rojo mapping if the generated module list changes. Moving, rotating or scaling an existing prop requires no rebake.
 
 ## Saving changes
 

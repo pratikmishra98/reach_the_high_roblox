@@ -185,35 +185,6 @@ local function mount(char)
  local function below(distance)
   return workspace:Raycast(root.Position,V(0,-clearance()-distance,0),test)
  end
- -- A soft, local contact shadow tracks the actual surface under the pogo.
- local shadow=Instance.new("Model")
- shadow.Name="PogoContact"
- local discs={}
- for i=1,6 do
-  local p=Instance.new("Part")
-  p.Anchored=true
-  p.CanCollide=false
-  p.CanQuery=false
-  p.CanTouch=false
-  p.CastShadow=false
-  p.Shape=Enum.PartType.Cylinder
-  p.Color=Color3.fromRGB(27,25,49)
-  p.Material=Enum.Material.SmoothPlastic
-  p.Transparency=1
-  p.Parent=shadow
-  discs[i]=p
- end
- shadow.Parent=workspace
- local function shade(hit,gap)
-  for i,p in ipairs(discs) do
-   if not hit or hit.Normal.Y<.6 then p.Transparency=1 continue end
-   local w=(.15+.29*i)*(1+.33*math.min(3,gap))
-   p.Size=V(.01,w,w)
-   local n=hit.Normal
-   p.CFrame=CFrame.fromMatrix(hit.Position+n*(.006+.001*i),n,Vector3.zAxis:Cross(n).Unit)
-   p.Transparency=1-(.16-.018*i)/(1+gap*1.8)
-  end
- end
  local function heading(v) return math.atan2(-v.X,-v.Z) end
  -- Face the first step and give the player a clear view down the course.
  local alignView=true
@@ -425,7 +396,7 @@ local function mount(char)
     surface=leaf.Y
    else
     local recovered=false
-    if not hit and math.abs(v)<.55 and hum.FloorMaterial~=Enum.Material.Air
+    if not hit and math.abs(v)<.55
      and (not flight or flight>=duration*.8) then
      stuckTime+=dt
      if stuckTime>=.05 then
@@ -547,7 +518,6 @@ local function mount(char)
   if leaf and (not hit or leaf>hit.Position.Y) then
    hit={Position=V(root.Position.X,leaf,root.Position.Z),Normal=leafNormal or Vector3.yAxis}
   end
-  local gap=if hit then math.max(0,y-hit.Position.Y) else 30
   if planted then
    y=planted.point.Y
   elseif loadTime then
@@ -556,7 +526,6 @@ local function mount(char)
    or (previousTip.Y>=hit.Position.Y and y<hit.Position.Y)) then
    y=hit.Position.Y
   end
-  shade(hit,gap)
   -- Retiming the Blender tracks from actual flight and contact prevents
   -- animation drift when the next platform has a different height.
   if flight then
@@ -621,7 +590,6 @@ local function mount(char)
   connection:Disconnect()
   if camera and camera.Parent then camera.FieldOfView=oldFov end
   if hum.Parent then hum.CameraOffset=Vector3.zero end
-  shadow:Destroy()
   lift:Destroy()
   point:Destroy()
   Run:UnbindFromRenderStep("AviFlight")
